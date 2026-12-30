@@ -1,0 +1,13 @@
+node_modules/
+
+dist/
+
+scripts/cache/
+
+.env
+.env.*
+
+.DS_Store
+Thumbs.db
+
+.vscode/
