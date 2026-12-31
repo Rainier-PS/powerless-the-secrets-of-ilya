@@ -1,6 +1,7 @@
 import {chapters,clues,links,Spot,Hero} from './story'
 import {State,fresh,spots,resolve,connect,blocked,load} from './state'
 import {world,sprite,portrait,cast,hit,wet,clouds,rivers,lamps,chim} from './art'
+import {drawRoom} from './rooms'
 import {sfx,start,mute,ambience,setKey,hold} from './audio'
 import {open,shut,talk,prologue,guide,endings} from './lines'
 import {speak,hush,voiceOn,voicePause} from './voice'
@@ -19,8 +20,9 @@ const paint=()=>document.querySelectorAll('.snd').forEach(e=>e.innerHTML=speaker
 const soundBtn=()=>{const b=btn('',()=>{audible=mute();voiceOn(audible);paint()},'snd');b.setAttribute('aria-label','Sound on or off');b.innerHTML=speaker();return b}
 addEventListener('pointerdown',start);addEventListener('keydown',start)
 addEventListener('pointerover',e=>{if((e.target as HTMLElement).tagName==='BUTTON')sfx.hover()})
-let paused=false,raf=0,activeAt=0,goal:number[]|null=null
-let effects=true,calm=false
+let drawn=false,paused=false,raf=0,activeAt=0,goal:number[]|null=null
+let effects=true,calm=false,arrows=true
+try{arrows=localStorage.getItem('ilya-arrows')!=='0'}catch{}
 try{effects=localStorage.getItem('ilya-fx')!=='0';calm=localStorage.getItem('ilya-calm')==='1'}catch{}
 const applyCalm=()=>document.documentElement.classList.toggle('calm',calm);applyCalm()
 const motionBtn=(refresh:()=>void)=>btn(calm?'Motion: reduced':'Motion: full',()=>{calm=!calm;try{localStorage.setItem('ilya-calm',calm?'1':'0')}catch{}applyCalm();refresh()})
@@ -49,7 +51,10 @@ const intro=()=>narrate(`Chapter ${s!.chapter+1}: ${chapters[s!.chapter].title}`
 function ending(){const e=s!.ending!
   const t=endings[e]
   narrate(e,t+(s!.pact===0?' The palace, trusted early, remembers who brought it the first pages.':' The secrets you kept between yourselves are the one thing no court can take.'),menu,t)}
-function examine(p:Spot){
+let room:{kind:string,npc?:string}|null=null
+const roomOf:Record<string,string>={r:'archive',d:'study',k:'hall',s:'storage',o:'ruin',h:'shrine',u:'cave',t:'throne'}
+const leaveRoom=()=>{room=null;$('room').hidden=true}
+function examine(p:Spot){room=roomOf[p.id]?{kind:roomOf[p.id],npc:who[p.id]}:null;$('room').hidden=!room
   const act=(n?:number)=>{const before=s!.chapter
     if(p.id==='w')s!.pact=n
     if(!resolve(s!,p,n)){sfx.bad();say(['|That does not fit. Read the clue again.'],()=>examine(p));return}
@@ -71,15 +76,32 @@ function satchel(){const g=el('div','','grid');s!.clues.filter(c=>items[c]).forE
   sheet('Satchel','wide',g.childElementCount?g:el('p','Nothing collected yet.'),row(btn('Close',close)))}
 const places:[string,number,number,number][]=[['Royal Palace',700,330,0],['Palace Gardens',990,310,0],['Marketplace',715,575,1],['Residential Area',1050,575,1],['Whispering Forest',305,465,2],['Old Archives',300,860,2],['Underground Chamber',730,905,3],['Throne Room',1150,905,4]]
 function atlas(){sfx.map();const m=el('div','','atlas'),c=el('canvas') as HTMLCanvasElement;c.width=1402;c.height=1122;c.getContext('2d')!.drawImage(map,0,0,1402,1122);m.append(c)
-  for(const [n,x,y,ch] of places){const open=s!.chapter>=ch,b:HTMLElement=btn(open?n:'',()=>{if(!open){b.classList.toggle('show');return}s!.x=x;s!.y=y;save();close()},open?'pin':'pin lock')
-    if(!open){b.innerHTML=pix('..###.. .#...#. .#...#. ####### ###.### ###.### #######');b.append(el('span',n));b.setAttribute('aria-label',n+', sealed')}
+  let z=1
+  for(const [n,x,y,ch] of places){const open=s!.chapter>=ch,b:HTMLElement=btn(open?n:'',()=>{
+      const r=b.getBoundingClientRect(),covered=b.style.zIndex!==String(z)&&[...m.querySelectorAll('.pin')].some(o=>{const q=o.getBoundingClientRect();return o!==b&&q.left<r.right&&q.right>r.left&&q.top<r.bottom&&q.bottom>r.top})
+      b.style.zIndex=String(++z);m.querySelectorAll('.lock.show').forEach(o=>{if(o!==b){o.classList.remove('show');o.setAttribute('aria-expanded','false')}})
+      if(!open){b.setAttribute('aria-expanded',String(b.classList.toggle('show')));return}
+      if(covered)return;s!.x=x;s!.y=y;save();close()},open?'pin':'pin lock')
+    if(!open){b.innerHTML=pix('..###.. .#...#. .#...#. ####### ###.### ###.### #######');b.append(el('span',n));b.setAttribute('aria-label',n+', sealed');b.setAttribute('aria-expanded','false')}
     b.style.left=x/14.02+'%';b.style.top=y/11.22+'%';m.append(b)}
   sheet('The kingdom of Ilya','wide',m,row(btn('Close',close)))}
-function pause(){const t=btn(effects?'Effects: on':'Effects: off',()=>{effects=!effects;try{localStorage.setItem('ilya-fx',effects?'1':'0')}catch{}pause()})
-  sheet('Paused','story',el('p','Sound and animation are stopped while you are here.'),row(btn('Resume',close),btn('Guide',()=>help(pause)),soundBtn(),t,motionBtn(pause),btn('Main menu',menu,'quiet')));freeze(true)}
+function pause(){sheet('Paused','story',el('p','Sound and animation are stopped while you are here.'),row(btn('Resume',close),btn('Guide',()=>help(pause)),btn('Timeline',timeline),btn('Settings',()=>settings(pause)),btn('Main menu',menu,'quiet')));freeze(true)}
+function timeline(){const list=el('ol','','timeline'),over=!!s!.ending;let part=0,found=''
+  chapters.forEach((ch,i)=>{const past=over||i<s!.chapter,now=!over&&i===s!.chapter,li=el('li','',past?'past':now?'now':'later')
+    li.append(el('h2',`Chapter ${i+1}: ${past||now?ch.title:'Sealed'}${past?' · complete':now?' · in progress':''}`),el('p',past?shut[i]??`The story closed with: ${s!.ending}.`:now?open[i]:'This part of the story has not unfolded yet.'))
+    if(past||now){const u=el('ul'),key=(q:Spot)=>i===4||q.id==='w'||ch.need.includes(q.clue!),shown=now?spots(s!):ch.spots.filter(q=>s!.done.includes(q.id))
+      for(const q of shown)u.append(el('li',`${s!.done.includes(q.id)?'✓':'○'} ${q.name}${key(q)?'':' (optional)'}`))
+      if(now){const main=shown.filter(key),got=main.filter(q=>s!.done.includes(q.id)).length;part=got/main.length;found=`${got} of ${main.length} main leads followed`}
+      li.append(u)}
+    list.append(li)})
+  const bar=el('progress') as HTMLProgressElement;bar.max=5;bar.value=over?5:s!.chapter+part;bar.setAttribute('aria-label','Story progress')
+  sheet('Your investigation','wide',el('p',`${Math.round(bar.value*20)}% of the story · ${over?'case closed':found} · ${s!.clues.length} clues · ${s!.links.length} of 3 connections needed`),bar,list,row(btn('Back',pause)));freeze(true)}
+function settings(back:()=>void){const paused_=back===pause
+  const fx=btn(effects?'Effects: on':'Effects: off',()=>{effects=!effects;try{localStorage.setItem('ilya-fx',effects?'1':'0')}catch{}settings(back)})
+  sheet('Settings',paused_?'story':'main',row(soundBtn(),motionBtn(()=>settings(back)),...(paused_?[fx]:[]),btn(arrows?'Hint arrows: on':'Hint arrows: off',()=>{arrows=!arrows;try{localStorage.setItem('ilya-arrows',arrows?'1':'0')}catch{}settings(back)}),btn('Back',back)));if(paused_)freeze(true)}
 const help=(next:()=>void)=>{sheet('How to play','story',el('p',guide,'help'),row(btn('Got it',next)));if(next===pause)freeze(true)}
 function menu(){if(s)save();s=null;scene.overview();const old=read()
-  sheet('Powerless','main',el('p','The Secrets of Ilya','sub'),row(...(old?[btn('Continue',()=>{s=old;scene.play();s.ending?ending():close()})]:[]),btn('New investigation',choose),btn('How to play',()=>help(menu)),motionBtn(menu),soundBtn()))}
+  sheet('Powerless','main',el('p','The Secrets of Ilya','sub'),row(...(old?[btn('Continue',()=>{s=old;scene.play();s.ending?ending():close()})]:[]),btn('New investigation',choose),btn('How to play',()=>help(menu)),btn('Settings',()=>settings(menu))))}
 function choose(){const pickers=el('div','','pick')
   for(const h of ['paedyn','kai'] as Hero[]){const b=btn('',()=>{s=fresh(h);save();cinema()},'hero'),i=el('img') as HTMLImageElement;i.src=portrait(h);i.alt='';b.append(i,el('h2',cast[h].n),el('span',h==='kai'?'Royal access. Guards and courtiers answer to him.':'Sharp eyes. She finds what others overlook.'));pickers.append(b)}
   sheet('Choose your investigator','title',pickers,row(btn('Back',menu,'quiet')))}
@@ -89,6 +111,8 @@ function cinema(){close();sfx.chapter();const d=el('div','','cine')
   setTimeout(()=>next(0),300)
   d.append(btn('Enter Ilya',()=>{close();sfx.chapter();scene.flyover(()=>help(intro))}));$('ov').hidden=false;$('ov').replaceChildren(d)}
 $('skip').onclick=()=>scene.skip()
+for(const [id,icon] of [['map','.#####. ##...## ##.#.## ##...## .##.##. ..###.. ...#...'],['board','.###... #...#.. #...#.. #...#.. .###... ....##. .....##'],['bag','..###.. .#...#. ####### #.....# #..#..# #.....# #######'],['menu','####### ....... ####### ....... #######']])$(id).innerHTML=pix(icon)+`<span>${$(id).textContent}</span>`
+$('goal').onclick=()=>$('goal').setAttribute('aria-expanded',String($('goal').classList.toggle('open')))
 $('map').onclick=()=>s&&atlas();$('board').onclick=()=>s&&board();$('bag').onclick=()=>s&&satchel();$('menu').onclick=()=>s&&pause()
 $('act').onclick=()=>{start();near&&!busy()&&examine(near)}
 addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(!s||e.repeat||scene.wide){if(e.key==='Escape'&&!$('banner').hidden)scene.skip();return}
@@ -100,11 +124,12 @@ let S=4,camX=700,camY=380,T=0,last=0,stepT=0,amb=0,face=0,flip=false
 let ptr:{x:number,y:number,ox:number,oy:number,touch:boolean}|null=null
 const held=new Set<string>()
 addEventListener('keydown',e=>held.add(e.key.toLowerCase()));addEventListener('keyup',e=>held.delete(e.key.toLowerCase()));addEventListener('blur',()=>{held.clear();ptr=null})
-cv.onpointerdown=e=>{goal=null;cv.setPointerCapture(e.pointerId);ptr={x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY,touch:e.pointerType!=='mouse'}}
-cv.onpointermove=e=>{if(ptr){ptr.x=e.clientX;ptr.y=e.clientY}}
+cv.onpointerdown=e=>{const pin=pins.find(p=>Math.hypot(e.clientX-p.x,e.clientY-p.y)<24);if(pin){shown=shown===pin.id?'':pin.id;sfx.ui();return}
+  goal=null;cv.setPointerCapture(e.pointerId);ptr={x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY,touch:e.pointerType!=='mouse'}}
+cv.onpointermove=e=>{cv.style.cursor=pins.some(p=>Math.hypot(e.clientX-p.x,e.clientY-p.y)<24)?'pointer':'';if(ptr){ptr.x=e.clientX;ptr.y=e.clientY}}
 cv.onpointerup=e=>{if(ptr?.touch&&Math.hypot(e.clientX-ptr.ox,e.clientY-ptr.oy)<10)goal=[camX+(e.clientX-innerWidth/2)/unit(),camY+(e.clientY-innerHeight/2)/unit()];ptr=null}
 cv.onpointercancel=()=>{ptr=null}
-const resize=()=>{const d=Math.min(devicePixelRatio||1,2);cv.width=innerWidth*d;cv.height=innerHeight*d;S=2*Math.max(2,Math.round(Math.min(cv.width,cv.height)/450))}
+const resize=()=>{drawn=false;const d=Math.min(devicePixelRatio||1,2);cv.width=innerWidth*d;cv.height=innerHeight*d;S=2*Math.max(2,Math.round(Math.min(cv.width,cv.height)/450))}
 addEventListener('resize',resize);resize()
 const unit=()=>S*innerWidth/cv.width
 const soft=(rgb:string,a:number)=>{const k=document.createElement('canvas');k.width=k.height=64;const x=k.getContext('2d')!,q=x.createRadialGradient(32,32,0,32,32,32);q.addColorStop(0,`rgba(${rgb},${a})`);q.addColorStop(1,`rgba(${rgb},0)`);x.fillStyle=q;x.fillRect(0,0,64,64);return k}
@@ -115,8 +140,8 @@ const tri=(a:number,b:number,d:number,e:number,f:number,h:number)=>{c.beginPath(
 const drops:number[][]=[]
 for(const p of rivers)for(let i=0;i<p.length-2;i+=2){const dx=p[i+2]-p[i],dy=p[i+3]-p[i+1],L=Math.hypot(dx,dy),n=L/12|0;for(let k=0;k<n;k++)drops.push([p[i],p[i+1],dx,dy,L,(k*37+i*11)%25-12,k/n])}
 const scene={wide:true,skip:()=>{},
-  overview(){this.wide=true;const v=$('vista'),m=$('vmap');v.hidden=false;v.classList.remove('zooming');m.style.transition='none';m.style.transform='translate(-50%,-50%)'},
-  play(){this.wide=false;$('vista').hidden=true;camX=s!.x;camY=s!.y;ptr=null},
+  overview(){leaveRoom();this.wide=true;const v=$('vista'),m=$('vmap');v.hidden=false;v.classList.remove('zooming');m.style.transition='none';m.style.transform='translate(-50%,-50%)'},
+  play(){drawn=false;this.wide=false;$('vista').hidden=true;camX=s!.x;camY=s!.y;ptr=null},
   flyover(done:()=>void){const m=$('vmap'),x=s!.x,y=s!.y;this.overview();$('banner').hidden=false
     let t1=0,t2=0
     const end=()=>{if(!this.wide)return;clearTimeout(t1);clearTimeout(t2);$('banner').hidden=true;this.play();done()}
@@ -124,11 +149,25 @@ const scene={wide:true,skip:()=>{},
     t1=window.setTimeout(()=>{if(calm)return end();const u=m.clientWidth/1402,k=unit()/u;$('vista').classList.add('zooming');m.style.transition='transform 4.5s ease-in-out';m.style.transform=`translate(-50%,-50%) translate(${-(x-701)*u*k}px,${-(y-561)*u*k}px) scale(${k})`},2800)
     t2=window.setTimeout(end,7400)}}
 const who:Record<string,string>={g:'guard',m:'shop',a:'adena',s:'elara',w:'kai',o:'elara',k:'kitt',t:'voss'}
+const arrow=new Path2D('M20 0L-6 -14L-1 -4L-16 -6L-10 0L-16 6L-1 4L-6 14Z'),head=new Path2D('M14 0L-1 -7L3 0L-1 7Z')
+const pins:{x:number,y:number,id:string}[]=[]
+let shown=''
+function wayfinder(q:Spot,used:number[]){const d=cv.width/innerWidth,hx=(s!.x-camX)*unit()+innerWidth/2,hy=(s!.y-camY)*unit()+innerHeight/2,a=Math.atan2(q.at[1]-s!.y,q.at[0]-s!.x)
+  const r=68+24*used.filter(u=>Math.abs(Math.atan2(Math.sin(a-u),Math.cos(a-u)))<.6).length+Math.sin(T/220)*3;used.push(a)
+  c.save();c.setTransform(d,0,0,d,0,0);c.lineJoin='round';c.save();const ax=hx+Math.cos(a)*r,ay=hy+Math.sin(a)*r;pins.push({x:ax,y:ay,id:q.id});c.translate(ax,ay);c.rotate(a);c.scale(.6,.6)
+  c.shadowColor='#000a';c.shadowBlur=8;c.strokeStyle='#3b2414';c.lineWidth=5;c.stroke(arrow);c.shadowBlur=0;c.fillStyle='#f3e4c2';c.fill(arrow);c.fillStyle='#b8862f';c.fill(head);c.restore()
+  if(shown!==q.id){c.restore();return}
+  c.font="700 14px 'Crimson Text',Georgia,serif";c.textAlign='center';c.textBaseline='middle'
+  const text=`✦ ${q.name}`,w=c.measureText(text).width/2+9,x=Math.max(w+12,Math.min(innerWidth-w-12,hx+Math.cos(a)*(r+28+Math.abs(Math.cos(a))*w))),y=Math.max(84,Math.min(innerHeight-130,hy+Math.sin(a)*(r+32)))
+  const tag=new Path2D(`M${x-w} ${y-12}Q${x} ${y-15} ${x+w} ${y-12}L${x+w+9} ${y}L${x+w} ${y+12}Q${x} ${y+15} ${x-w} ${y+12}L${x-w-9} ${y}Z`)
+  c.fillStyle='#f0dfba';c.fill(tag);c.strokeStyle='#3b2414';c.lineWidth=2;c.stroke(tag);c.fillStyle='#3b2414';c.fillText(text,x,y+1);c.restore()}
 function frame(now:number){raf=requestAnimationFrame(frame)
   if(now-last<(now-activeAt>4000?32:15))return
   const dt=Math.min(50,now-last);last=now;T+=dt
   $('act').hidden=true;$('hud').hidden=!s||scene.wide
-  if(!s||scene.wide||!$('ov').hidden)return
+  if(room&&s){if($('dlg').hidden&&$('ov').hidden){leaveRoom();drawn=false}else{$('hud').hidden=true;const box=$('dlg').querySelector('.box') as HTMLElement|null,pad=$('dlg').hidden||!box?'0px':box.offsetHeight+26+'px';if($('room').style.paddingBottom!==pad)$('room').style.paddingBottom=pad;drawRoom($('room') as HTMLCanvasElement,room.kind,calm||!effects?0:T,s.hero,room.npc);return}}
+  if(!s||scene.wide||(!$('ov').hidden&&drawn))return
+  drawn=true
   let dx=+(held.has('d')||held.has('arrowright'))-+(held.has('a')||held.has('arrowleft')),dy=+(held.has('s')||held.has('arrowdown'))-+(held.has('w')||held.has('arrowup'))
   if(dx||dy)goal=null
   if(goal&&!ptr){const x=goal[0]-s.x,y=goal[1]-s.y;if(Math.hypot(x,y)<3)goal=null;else{dx=x;dy=y}}
@@ -170,11 +209,13 @@ function frame(now:number){raf=requestAnimationFrame(frame)
   c.globalAlpha=1;c.strokeStyle='#241a26';c.beginPath()
   for(let i=0;i<5;i++){const x=(T*.035+i*14+(i%2)*6)%2200-200,y=250+i*9+Math.sin(T/900)*30,f=Math.sin(T/110+i)*2;if(seen(x,y)){c.moveTo(x-3,y-f);c.lineTo(x,y);c.lineTo(x+3,y-f)}}c.stroke()
   }
+  const used:number[]=[]
+  pins.length=0
   for(const q of active){const [x,y]=q.at,by=y-22+Math.sin(T/300),done=s.done.includes(q.id)
     if(!done){c.fillStyle='#241a26';tri(x-3,by,x,by-4.5,x+3,by);tri(x-3,by,x,by+4.5,x+3,by);c.fillStyle='#ffd36b';tri(x-2,by,x,by-3,x+2,by);tri(x-2,by,x,by+3,x+2,by)
       c.strokeStyle='#ffd36b';c.globalAlpha=.4+.3*Math.sin(T/300);c.beginPath();c.ellipse(x,y+10,9+Math.sin(T/300),3.5,0,0,7);c.stroke();c.globalAlpha=1}
     if(Math.hypot(x-s.x,y-s.y)<40)near_=q
-    else if(!done&&!busy()&&Math.hypot(x-s.x,y-s.y)>130){const a=Math.atan2(y-s.y,x-s.x),at=(r:number,o:number)=>[s!.x+Math.cos(a+o)*r,s!.y+Math.sin(a+o)*r],[p,q1]=at(32,0),[p2,q2]=at(26,.12),[p3,q3]=at(26,-.12);c.fillStyle='#ffd36b';tri(p,q1,p2,q2,p3,q3)}}
+    else if(arrows&&!done&&!busy()&&Math.hypot(x-s.x,y-s.y)>130)wayfinder(q,used)}
   if(ptr?.touch){const d=cv.width/innerWidth,a=Math.atan2(ptr.y-ptr.oy,ptr.x-ptr.ox),r=Math.min(40,Math.hypot(ptr.x-ptr.ox,ptr.y-ptr.oy));c.setTransform(d,0,0,d,0,0);c.strokeStyle='#eadfce';c.fillStyle='#eadfce88';c.lineWidth=2;c.beginPath();c.arc(ptr.ox,ptr.oy,48,0,7);c.stroke();c.beginPath();c.arc(ptr.ox+Math.cos(a)*r,ptr.oy+Math.sin(a)*r,18,0,7);c.fill()}
   near=near_
   if((amb+=dt)>250){amb=0;const {x,y}=s;setKey(s.chapter);ambience(leaf?'forest':y<380&&x>860&&x<1120?'garden':(y<380&&x>480&&x<880)||(x>1030&&y>640)?'palace':x>540&&x<890&&y>390&&y<630?'market':x>580&&x<880&&y>760?'cave':x<460&&y>660?'ruin':'field',wet(x,y))}
@@ -184,3 +225,5 @@ function frame(now:number){raf=requestAnimationFrame(frame)
 setTimeout(()=>{map=world(Q);map.id='vmap';$('vista').insertBefore(map,$('vista').lastElementChild)
   document.documentElement.style.setProperty('--cloud',`url(${clouds()})`);$('load').remove();menu();raf=requestAnimationFrame(frame)},40)
 addEventListener('pagehide',()=>s&&save())
+addEventListener('keydown',e=>{if(e.key==='Tab'||e.key.startsWith('Arrow'))document.documentElement.classList.add('kb')})
+addEventListener('pointerdown',()=>document.documentElement.classList.remove('kb'))
