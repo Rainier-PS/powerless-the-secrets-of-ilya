@@ -29,11 +29,16 @@ const paint:Record<string,()=>void>={
   ruin(){R(0,0,480,160,'#24304e');for(let i=0;i<90;i++)R(rnd()*480,rnd()*70,1,1,'#dfe8ff');E(400,30,11,11,'#efe9d2');for(let x=0;x<480;x+=24)blocks(x,30+rnd()*34,24,130,['#7d766e','#8a8278','#6f6964'],14,11);for(const x of [96,240,384])arch(x,66,56,94,'#b0a698','#1d2745');floor(['#6d665e','#7a7268','#615c58']);for(const x of [30,168,312,450])pillar(x,20);for(let i=0;i<520;i++){const x=pick([30,100,168,312,390,450])+rnd()*30-15;R(x,rnd()*rnd()*170,3,3,pick(['#3f5a36','#56703f','#6f8a4c']))}for(let i=0;i<40;i++){const x=rnd()*480,y=170+rnd()*30;P([x,y,x+5,y-6,x+13,y-3,x+11,y+3],'#8a8278')}shaft(96,70);shaft(384,70)},
   shrine(){paint.ruin();for(const [i,x] of [180,240,300].entries()){arch(x,48,42,70,'#b0a698','#4a4450');g.strokeStyle='#ffd36b';g.lineWidth=2.5;g.beginPath();if(i===0){[[-12,92],[-12,72],[-5,82],[0,68],[5,82],[12,72],[12,92],[-12,92]].forEach(([a,b],n)=>n?g.lineTo(x+a,b):g.moveTo(x+a,b))}else if(i===1){g.rect(x-12,72,12,20);g.rect(x,72,12,20);for(const y of [77,82,87]){g.moveTo(x-9,y);g.lineTo(x-3,y);g.moveTo(x+3,y);g.lineTo(x+9,y)}}else{g.ellipse(x-6,88,6,9,.7,0,5.2);g.moveTo(x+12,74);g.ellipse(x+6,74,6,9,.7,0,5.2)}g.stroke();candle(x,128)}},
   cave(){R(0,0,480,270,'#2a2230');for(let i=0;i<150;i++){const x=rnd()*500-10,y=rnd()*165,r=10+rnd()*24;P([x-r,y,x-r*.4,y-r*.8,x+r*.6,y-r*.6,x+r,y+r*.3,x,y+r*.7],pick(['#4a404c','#564b55','#3f3644','#60545c']));R(x-r*.4,y-r*.6,r*.8,2,'#ffffff18')}arch(70,62,60,102,'#6a5e66','#0d0a10');floor(['#4c4248','#574b4e','#423a42']);for(let i=0;i<24;i++){const x=i*21+rnd()*9,h=14+rnd()*34;P([x-8,0,x+8,0,x+1,h],'#5d525c')}for(const x of [168,208,272,312]){R(x-9,116,18,36,'#4a3024');R(x-7,120,14,3,'#8a6040')}table(142,148,196);P([206,144,268,143,274,153,200,154],'#d9c9a4');for(let i=0;i<14;i++)R(208+rnd()*56,145+rnd()*7,6,1,'#7c2b36');paper(164,144);paper(296,145);for(const x of [190,286,316])candle(x,134);torch(28,82);torch(116,82);torch(420,80);crate(424,140,34);barrel(392,146)}}
-const bg=document.createElement('canvas');bg.width=480;bg.height=270
+let bg=document.createElement('canvas');bg.width=480;bg.height=270
 const cache:Record<string,HTMLCanvasElement>={}
 let current=''
+export function roomBg(kind:string){
+  const b=document.createElement('canvas');b.width=480;b.height=270
+  seed=3;flames=[];g=b.getContext('2d')!;paint[kind]();const v=g.createRadialGradient(240,115,90,240,135,300);v.addColorStop(0,'#0000');v.addColorStop(1,'#0c0810dd');g.fillStyle=v;g.fillRect(0,0,480,270)
+  return {bg:b,flames:flames.map(f=>[...f])}
+}
 export function drawRoom(c:HTMLCanvasElement,kind:string,t:number,hero:string,npc?:string){
-  if(current!==kind){current=kind;seed=3;flames=[];g=bg.getContext('2d')!;paint[kind]();const v=g.createRadialGradient(240,115,90,240,135,300);v.addColorStop(0,'#0000');v.addColorStop(1,'#0c0810dd');g.fillStyle=v;g.fillRect(0,0,480,270)}
+  if(current!==kind){current=kind;const r=roomBg(kind);bg=r.bg;flames=r.flames}
   g=c.getContext('2d')!;g.imageSmoothingEnabled=false;g.drawImage(bg,0,0)
   const actor=(id:string,x:number)=>{E(x,184,26,6,'#0007');g.save();g.translate(x,188+(Math.sin(t/600+x)>.6?-1:0));g.drawImage(cache[id]??=sprite(id,0,0),-42,-118,84,121);g.restore()}
   actor(hero,npc?196:240);if(npc)actor(npc,286)

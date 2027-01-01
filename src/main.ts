@@ -2,7 +2,8 @@ import {chapters,clues,links,Spot,Hero} from './story'
 import {State,fresh,spots,resolve,connect,blocked,load} from './state'
 import {world,sprite,portrait,cast,hit,wet,clouds,rivers,lamps,chim} from './art'
 import {drawRoom} from './rooms'
-import {sfx,start,mute,ambience,setKey,hold} from './audio'
+import {splash} from './splash'
+import {sfx,start,mute,ambience,setKey,hold,prefs,setPref} from './audio'
 import {open,shut,talk,prologue,guide,endings} from './lines'
 import {speak,hush,voiceOn,voicePause} from './voice'
 const $=(i:string)=>document.getElementById(i)!
@@ -11,8 +12,8 @@ let s:State&{pact?:number}|null=null,near:Spot|undefined,map:HTMLCanvasElement,t
 const read=()=>{try{return load(localStorage.getItem(KEY))}catch{return null}}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(s))}catch{}}
 const el=(tag:string,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
-const btn=(t:string,f:()=>void,cls='')=>{const b=el('button',t,cls);b.onclick=()=>{start();sfx.ui();f()};return b}
-const busy=()=>!$('ov').hidden||!$('dlg').hidden
+const btn=(t:string,f:()=>void,cls='')=>{const b=el('button',t,cls);b.onclick=()=>{start();/^(Back|Close|Resume|Step away|Skip)/.test(t)?sfx.back():sfx.ui();f()};return b}
+const busy=()=>!$('ov').hidden||!$('dlg').hidden||!$('tour').hidden
 const pix=(rows:string)=>{const r=rows.split(' ');return `<svg viewBox="0 0 ${r[0].length} ${r.length}" width="${r[0].length*3}" height="${r.length*3}" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">`+r.map((l,y)=>[...l].map((c,x)=>c==='#'?`<rect x="${x}" y="${y}" width="1" height="1"/>`:'').join('')).join('')+'</svg>'}
 let audible=true
 const speaker=()=>pix(audible?'....#.... ...##..#. ####.#..# ####..#.# ####..#.# ####.#..# ...##..#. ....#....':'....#.... ...##.... ####.#.#. ####..#.. ####.#.#. ####..... ...##.... ....#....')
@@ -29,7 +30,7 @@ const motionBtn=(refresh:()=>void)=>btn(calm?'Motion: reduced':'Motion: full',()
 const lock=(on:boolean)=>{$('hud').inert=$('act').inert=on}
 const freeze=(on:boolean)=>{if(paused===on)return;paused=on;hold(on);if(on)cancelAnimationFrame(raf);else raf=requestAnimationFrame(frame)}
 document.addEventListener('visibilitychange',()=>{hold(document.hidden||paused);voicePause(document.hidden)})
-const close=()=>{freeze(false);lock(false);hush();$('ov').hidden=$('dlg').hidden=true;advance=null;clearInterval(timer)}
+const close=()=>{$('tour').hidden=true;freeze(false);lock(false);hush();$('ov').hidden=$('dlg').hidden=true;advance=null;clearInterval(timer)}
 function sheet(title:string,cls:string,...kids:Node[]){close();const o=$('ov');o.hidden=false;const b=el('section','',cls);b.append(el('h1',title),...kids);o.replaceChildren(b);o.setAttribute('aria-label',title);lock(true);b.querySelector('button')?.focus({preventScroll:true});return b}
 const row=(...k:Node[])=>{const n=el('nav');n.append(...k);return n}
 function say(lines:string[],done:()=>void,choices?:[string,()=>void][]){
@@ -96,10 +97,33 @@ function timeline(){const list=el('ol','','timeline'),over=!!s!.ending;let part=
     list.append(li)})
   const bar=el('progress') as HTMLProgressElement;bar.max=5;bar.value=over?5:s!.chapter+part;bar.setAttribute('aria-label','Story progress')
   sheet('Your investigation','wide',el('p',`${Math.round(bar.value*20)}% of the story · ${over?'case closed':found} · ${s!.clues.length} clues · ${s!.links.length} of 3 connections needed`),bar,list,row(btn('Back',pause)));freeze(true)}
+let step=0
+function tour(force=false){if(!s)return
+  try{if(!force&&localStorage.getItem('ilya-toured'))return;localStorage.setItem('ilya-toured','1')}catch{}
+  close();step=0;showStep()}
+function showStep(){const steps=[
+    ['hero','Your investigator',touchy?'Tap the ground to walk there, or drag for a joystick.':'Walk with WASD or the arrow keys, or hold the mouse. Press E at a gold diamond.'],
+    ['goal','Your chapter','Tap this plaque to see the objective and the leads still open.'],
+    ['map','Map','See the kingdom and travel to places you have unlocked.'],
+    ['board','Evidence','Connect related clues. Three connections are needed to prove the case.'],
+    ['bag','Satchel','Documents and objects you have collected.'],
+    ['menu','Menu','Pause, review your Timeline, or change Settings. Gold arrows around you point to distant leads.']]
+  const [id,title,text]=steps[step],t=$('tour'),last=step===steps.length-1
+  const r=id==='hero'?new DOMRect((s!.x-camX)*unit()+innerWidth/2-46,(s!.y-camY)*unit()+innerHeight/2-58,92,110):$(id).getBoundingClientRect()
+  const spot=el('div','','spot'),card=el('section','','tip'),next=btn(last?'Start exploring':'Next',()=>{if(last)close();else{step++;showStep()}})
+  Object.assign(spot.style,{left:r.x-6+'px',top:r.y-6+'px',width:r.width+12+'px',height:r.height+12+'px'})
+  card.setAttribute('role','dialog');card.setAttribute('aria-label',title)
+  card.append(el('small',`${step+1} of ${steps.length}`),el('h2',title),el('p',text),row(...(last?[]:[btn('Skip tour',close,'quiet')]),next))
+  t.hidden=false;lock(true);t.replaceChildren(spot,card)
+  const h=card.offsetHeight,want=r.y<innerHeight/2?r.bottom+16:r.y-16-h
+  card.style.top=Math.max(10,Math.min(innerHeight-h-10,want))+'px'
+  card.style.left=Math.max(10,Math.min(innerWidth-card.offsetWidth-10,r.x+r.width/2-card.offsetWidth/2))+'px'
+  next.focus({preventScroll:true})}
+addEventListener('resize',()=>{if(!$('tour').hidden)setTimeout(showStep,60)})
 function settings(back:()=>void){const paused_=back===pause
   const fx=btn(effects?'Effects: on':'Effects: off',()=>{effects=!effects;try{localStorage.setItem('ilya-fx',effects?'1':'0')}catch{}settings(back)})
-  sheet('Settings',paused_?'story':'main',row(soundBtn(),motionBtn(()=>settings(back)),...(paused_?[fx]:[]),btn(arrows?'Hint arrows: on':'Hint arrows: off',()=>{arrows=!arrows;try{localStorage.setItem('ilya-arrows',arrows?'1':'0')}catch{}settings(back)}),btn('Back',back)));if(paused_)freeze(true)}
-const help=(next:()=>void)=>{sheet('How to play','story',el('p',guide,'help'),row(btn('Got it',next)));if(next===pause)freeze(true)}
+  sheet('Settings',paused_?'story':'main',row(soundBtn(),motionBtn(()=>settings(back)),...(paused_?[fx]:[]),btn(prefs.ui?'Button sounds: on':'Button sounds: off',()=>{setPref('ui',!prefs.ui);sfx.ui();settings(back)}),...(touchy&&'vibrate' in navigator?[btn(prefs.buzz?'Vibration: on':'Vibration: off',()=>{setPref('buzz',!prefs.buzz);sfx.ui();settings(back)})]:[]),btn(arrows?'Hint arrows: on':'Hint arrows: off',()=>{arrows=!arrows;try{localStorage.setItem('ilya-arrows',arrows?'1':'0')}catch{}settings(back)}),btn('Back',back)));if(paused_)freeze(true)}
+const help=(next:()=>void)=>{sheet('How to play','story',el('p',guide,'help'),row(btn('Got it',next),...(s?[btn('Take the tour',()=>{close();tour(true)})]:[])));if(next===pause)freeze(true)}
 function menu(){if(s)save();s=null;scene.overview();const old=read()
   sheet('Powerless','main',el('p','The Secrets of Ilya','sub'),row(...(old?[btn('Continue',()=>{s=old;scene.play();s.ending?ending():close()})]:[]),btn('New investigation',choose),btn('How to play',()=>help(menu)),btn('Settings',()=>settings(menu))))}
 function choose(){const pickers=el('div','','pick')
@@ -109,7 +133,7 @@ function cinema(){close();sfx.chapter();const d=el('div','','cine')
   const lines=prologue.split('|'),ps=lines.map(t=>{const p=el('p',t);p.style.animationPlayState='paused';d.append(p);return p})
   const next=(i:number)=>{if(i>=ps.length||!d.isConnected)return;ps[i].style.animationPlayState='running';speak('narrator',lines[i],()=>setTimeout(()=>next(i+1),350))}
   setTimeout(()=>next(0),300)
-  d.append(btn('Enter Ilya',()=>{close();sfx.chapter();scene.flyover(()=>help(intro))}));$('ov').hidden=false;$('ov').replaceChildren(d)}
+  d.append(btn('Enter Ilya',()=>{close();sfx.chapter();scene.flyover(()=>narrate(`Chapter 1: ${chapters[0].title}`,open[0],()=>{close();tour()}))}));$('ov').hidden=false;$('ov').replaceChildren(d)}
 $('skip').onclick=()=>scene.skip()
 for(const [id,icon] of [['map','.#####. ##...## ##.#.## ##...## .##.##. ..###.. ...#...'],['board','.###... #...#.. #...#.. #...#.. .###... ....##. .....##'],['bag','..###.. .#...#. ####### #.....# #..#..# #.....# #######'],['menu','####### ....... ####### ....... #######']])$(id).innerHTML=pix(icon)+`<span>${$(id).textContent}</span>`
 $('goal').onclick=()=>$('goal').setAttribute('aria-expanded',String($('goal').classList.toggle('open')))
@@ -197,7 +221,7 @@ function frame(now:number){raf=requestAnimationFrame(frame)
   const active=s.ending?[]:spots(s);let near_:Spot|undefined
   const people:[number,()=>void][]=[[s.y,()=>actor(s!.hero,s!.x,s!.y,face,moving?1+(T/150&1):0,flip)]]
   for(const q of active){const id=who[q.id],x=q.at[0]+20,y=q.at[1];if(id&&!(q.id==='w'&&s.hero==='kai')&&seen(x,y))people.push([y,()=>actor(id,x,y+Math.sin(T/600+x)*.5)])}
-  for(const [a,y,b] of [[610,380,800],[1000,430,840]]){const u=T/6000%2,x=a+(b-a)*(u<1?u:2-u);if(seen(x,y))people.push([y,()=>actor('guard',x,y,2,1+(T/220&1),(b<a)===(u<1))])}
+  for(const [a,y,b] of [[565,432,665],[1000,430,840]]){const u=T/6000%2,x=a+(b-a)*(u<1?u:2-u);if(seen(x,y))people.push([y,()=>actor('guard',x,y,2,1+(T/220&1),(b<a)===(u<1))])}
   people.sort((a,b)=>a[0]-b[0]).forEach(p=>p[1]())
   if(effects){for(const [x,y] of chim)if(seen(x,y,50))for(let i=0;i<4;i++){const u=(T/3200+i/4+x*.01)%1,r=5+u*12;c.globalAlpha=1-u;c.drawImage(puff,x-r/2+u*14,y-u*34-r/2,r,r)}
   c.globalCompositeOperation='lighter'
@@ -222,8 +246,13 @@ function frame(now:number){raf=requestAnimationFrame(frame)
   const ch=chapters[s.chapter],left=active.filter(q=>!s!.done.includes(q.id)).map(q=>q.name),info=`Chapter ${s.chapter+1}: ${ch.title}|${ch.goal} Leads: ${left.join(', ')||'none'}.`
   if($('goal').dataset.v!==info){$('goal').dataset.v=info;const [a,b]=info.split('|');$('goal').replaceChildren(el('b',a),el('span',b))}
   if(near&&!busy()){$('act').hidden=false;const t=`Examine: ${near.name}${touchy?'':' (E)'}`;if($('act').textContent!==t)$('act').textContent=t}}
+const stopSplash=splash($('sky') as HTMLCanvasElement,()=>calm)
 setTimeout(()=>{map=world(Q);map.id='vmap';$('vista').insertBefore(map,$('vista').lastElementChild)
-  document.documentElement.style.setProperty('--cloud',`url(${clouds()})`);$('load').remove();menu();raf=requestAnimationFrame(frame)},40)
+  document.documentElement.style.setProperty('--cloud',`url(${clouds()})`);menu();raf=requestAnimationFrame(frame);$('ov').inert=true
+  const begin=$('begin') as HTMLButtonElement;for(const h of ['paedyn','kai'])($('sp-'+h) as HTMLImageElement).src=portrait(h)
+  $('load').classList.add('ready');begin.disabled=false;begin.textContent='Begin';begin.focus({preventScroll:true})
+  begin.onclick=()=>{start();sfx.chapter();const l=$('load');l.classList.add('out');setTimeout(()=>{stopSplash();l.remove()},calm?0:700);$('ov').inert=false;$('ov').querySelector('button')?.focus({preventScroll:true})}},40)
 addEventListener('pagehide',()=>s&&save())
 addEventListener('keydown',e=>{if(e.key==='Tab'||e.key.startsWith('Arrow'))document.documentElement.classList.add('kb')})
 addEventListener('pointerdown',()=>document.documentElement.classList.remove('kb'))
+addEventListener('click',e=>{if((e.target as Element).closest('#hud button,#act'))sfx.ui()})

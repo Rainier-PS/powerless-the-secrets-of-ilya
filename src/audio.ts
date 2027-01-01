@@ -29,10 +29,20 @@ let held=false
 export const hold=(p:boolean)=>{held=p;if(a)p?a.suspend():a.resume()}
 export const ambience=(z:string,wet:number)=>{zone=z;damp=wet;water?.gain.setTargetAtTime(wet*.11,a.currentTime,.4)}
 export const mute=()=>{on=!on;if(out){out.gain.cancelScheduledValues(0);out.gain.value=on?1:0}return on}
-export const sfx={ui:()=>tone(440,.09,.06),hover:()=>tone(880,.04,.015),type:(who='')=>tone((({paedyn:720,kai:290,kitt:390,adena:880,elara:810,voss:190,guard:250,shop:310} as any)[who]??1100)*(.94+Math.random()*.12),.04,.012),connect:()=>{[392,494,587,784,988].forEach((f,i)=>tone(f,1.1,.06,i*.07));hiss(5000,.5,.025,.2,'highpass')},
+export const prefs={ui:true,buzz:true}
+try{prefs.ui=localStorage.getItem('ilya-ui')!=='0';prefs.buzz=localStorage.getItem('ilya-buzz')!=='0'}catch{}
+export const setPref=(k:'ui'|'buzz',v:boolean)=>{prefs[k]=v;try{localStorage.setItem('ilya-'+k,v?'1':'0')}catch{}}
+const buzz=(p:number|number[])=>{if(prefs.buzz)navigator.vibrate?.(p)}
+// Interface sounds use their own context so they still play while the pause menu suspends the game audio.
+let ux:AudioContext
+function blip(f:number,d:number,v:number,t=0,to=f){if(!on||!prefs.ui)return;ux??=new AudioContext();ux.resume()
+  const o=ux.createOscillator(),g=ux.createGain(),s=ux.currentTime+t
+  o.frequency.setValueAtTime(f,s);o.frequency.exponentialRampToValueAtTime(to,s+d);g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(v,s+.006);g.gain.exponentialRampToValueAtTime(.001,s+d)
+  o.connect(g).connect(ux.destination);o.start(s);o.stop(s+d)}
+export const sfx={ui:()=>{buzz(12);blip(196,.09,.12,0,130);blip(784,.22,.04,.008);blip(1175,.3,.022,.035)},back:()=>{buzz(8);blip(587,.14,.045,0,523);blip(392,.22,.045,.06)},hover:()=>blip(1568,.05,.012),type:(who='')=>tone((({paedyn:720,kai:290,kitt:390,adena:880,elara:810,voss:190,guard:250,shop:310} as any)[who]??1100)*(.94+Math.random()*.12),.04,.012),connect:()=>{[392,494,587,784,988].forEach((f,i)=>tone(f,1.1,.06,i*.07));hiss(5000,.5,.025,.2,'highpass')},
   step:(s:string)=>s==='wood'?tone(130,.09,.1,0,'square',80):hiss((s==='stone'?1900:700)*(.7+Math.random()*.6),.07,s==='stone'?.09:.07),
-  page:()=>{hiss(3000,.18,.05,0,'highpass');hiss(2200,.12,.04,.1,'highpass')},map:()=>{hiss(1200,.35,.08);tone(330,.3,.04,.1)},
-  clue:()=>{const v=[[523,659,784,1047],[587,740,880,1175],[494,622,740,988]][Math.random()*3|0];v.forEach((f,i)=>{tone(f,.7,.08,i*.1);tone(f*2,.5,.015,i*.1+.05,'sine')})},bad:()=>{tone(150,.25,.08,0,'sawtooth');tone(110,.35,.08,.12,'sawtooth')},
+  page:()=>{if(!prefs.ui)return;hiss(3000,.18,.05,0,'highpass');hiss(2200,.12,.04,.1,'highpass')},map:()=>{if(!prefs.ui)return;hiss(1200,.35,.08);tone(330,.3,.04,.1)},
+  clue:()=>{buzz([20,40,20]);const v=[[523,659,784,1047],[587,740,880,1175],[494,622,740,988]][Math.random()*3|0];v.forEach((f,i)=>{tone(f,.7,.08,i*.1);tone(f*2,.5,.015,i*.1+.05,'sine')})},bad:()=>{buzz([60,40,60]);tone(150,.25,.08,0,'sawtooth');tone(110,.35,.08,.12,'sawtooth')},
   chapter:()=>{hiss(200,1.8,.12,0,'lowpass');[196,247,294,392].forEach((f,i)=>tone(f,2.4,.09,i*.22))}}
 export const setKey=(c:number)=>{key=[1,.944,1.06,.891,1.122][c]}
 export const duck=(d:boolean)=>{if(a&&on)out.gain.setTargetAtTime(d?.4:1,a.currentTime,.2)}

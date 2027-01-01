@@ -1,0 +1,52 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>bake</title>
+<script type="module">
+import {world, sprite, portrait, clouds, cast, solids, houses, lamps, chim, rivers, paths} from '/src/art.ts'
+import {roomBg} from '/src/rooms.ts'
+const SAVE = 'http://127.0.0.1:5211/save'
+let scaleK = 0
+const orig = HTMLCanvasElement.prototype.getContext
+HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+  const ctx = orig.call(this, type, ...rest)
+  if (type === '2d' && scaleK > 0) {
+    const w = this.width, h = this.height
+    this.width = w * scaleK
+    this.height = h * scaleK
+    ctx.scale(scaleK, scaleK)
+  }
+  return ctx
+}
+const post = async (name, dataUrl) => {
+  const m = /^data:image\/png;base64,(.+)$/.exec(dataUrl)
+  if (!m) throw new Error('not a png: ' + name)
+  const bin = atob(m[1])
+  const buf = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i)
+  const res = await fetch(SAVE + '?name=' + encodeURIComponent(name), {method: 'POST', body: buf, headers: {'Content-Type': 'text/plain'}})
+  if (!res.ok) throw new Error('save failed: ' + name)
+}
+window.__bake = async () => {
+  scaleK = 0
+  await post('map', world(4).toDataURL('image/png'))
+  await post('map_mobile', world(2).toDataURL('image/png'))
+  scaleK = 2
+  await post('clouds', clouds())
+  for (const id of Object.keys(cast)) {
+    await post('portrait_' + id, portrait(id))
+  }
+  scaleK = 0
+  for (const id of Object.keys(cast)) {
+    for (const d of [0, 1, 2]) for (const f of [0, 1, 2]) await post('sprite_' + id + '_' + d + '_' + f, sprite(id, d, f).toDataURL('image/png'))
+  }
+  scaleK = 4
+  const flames = {}
+  for (const kind of ['archive', 'study', 'hall', 'throne', 'storage', 'ruin', 'shrine', 'cave']) {
+    const r = roomBg(kind)
+    await post('room_' + kind, r.bg.toDataURL('image/png'))
+    flames[kind] = r.flames
+  }
+  await fetch('http://127.0.0.1:5211/meta', {method: 'POST', body: JSON.stringify({flames, cast, solids, houses, lamps, chim, rivers, paths}), headers: {'Content-Type': 'text/plain'}})
+  return 'ok'
+}
+</script>
