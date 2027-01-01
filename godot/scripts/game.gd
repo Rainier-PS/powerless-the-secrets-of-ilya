@@ -34,6 +34,7 @@ var voice: VoicePlayer
 var vig: ColorRect
 var splash: Control
 var tour_layer: Control
+var tour_material: ShaderMaterial
 var tour_card: PanelContainer
 var tour_step := 0
 var tour_rect := Rect2()
@@ -549,8 +550,21 @@ func _build_tour() -> void:
 	tour_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	tour_layer.mouse_filter = Control.MOUSE_FILTER_STOP
 	tour_layer.visible = false
+	var sh := Shader.new()
+	sh.code = "shader_type canvas_item;\nuniform vec2 layer_size = vec2(1280.0, 720.0);\nuniform vec4 hole = vec4(0.0, 0.0, 100.0, 100.0);\nuniform float radius = 10.0;\nuniform vec4 dim_color = vec4(0.0627, 0.0392, 0.0784, 0.7216);\nuniform vec4 ring_color = vec4(1.0, 0.8275, 0.4196, 1.0);\nuniform float ring_width = 2.0;\nuniform float glow = 18.0;\nfloat rrect(vec2 p, vec2 s, float r) {\n\tvec2 q = abs(p) - s + vec2(r);\n\treturn length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;\n}\nvoid fragment() {\n\tvec2 p = UV * layer_size;\n\tvec2 c = hole.xy + hole.zw * 0.5;\n\tfloat d = rrect(p - c, hole.zw * 0.5, radius);\n\t	float inside = 1.0 - smoothstep(-1.0, 0.0, d);\n\tfloat outside = 1.0 - inside;\n\tfloat ring = clamp(ring_width * 0.5 + 0.5 - abs(d), 0.0, 1.0);\n\tfloat halo = exp(-abs(d) / glow * 3.0) * 0.45;\n\tvec3 col = dim_color.rgb * outside;\n\tcol = mix(col, ring_color.rgb, ring);\n\tcol = mix(col, ring_color.rgb, halo);\n\tfloat a = dim_color.a * outside + ring + halo;\n\tif (a > 1.0) a = 1.0;\n\tCOLOR = vec4(col, a);\n}\n"
+	tour_material = ShaderMaterial.new()
+	tour_material.shader = sh
+	tour_layer.material = tour_material
 	tour_layer.draw.connect(_draw_tour)
 	add_child(tour_layer)
+
+func _draw_tour() -> void:
+	if tour_layer == null or tour_material == null:
+		return
+	tour_material.set_shader_parameter("layer_size", size)
+	var hr: Rect2 = tour_rect.grow(6.0)
+	tour_material.set_shader_parameter("hole", Vector4(hr.position.x, hr.position.y, hr.size.x, hr.size.y))
+	tour_layer.draw_rect(Rect2(0.0, 0.0, maxf(size.x, 1.0), maxf(size.y, 1.0)), Color.WHITE)
 
 func _tour_steps() -> Array:
 	return [
@@ -595,6 +609,11 @@ func _show_tour_step() -> void:
 	var text: String = str(cur[2])
 	var last: bool = tour_step == steps.size() - 1
 	tour_rect = _tour_target(str(cur[0]))
+	var hr: Rect2 = tour_rect.grow(6.0)
+	if tour_material != null:
+		tour_material.set_shader_parameter("layer_size", size)
+		tour_material.set_shader_parameter("hole", Vector4(hr.position.x, hr.position.y, hr.size.x, hr.size.y))
+		tour_material.set_shader_parameter("radius", 10.0)
 	for c in tour_layer.get_children():
 		c.queue_free()
 	var cw: float = minf(330.0, size.x - 20.0)
@@ -645,54 +664,7 @@ func _layout_tour_card(next_btn: Button = null) -> void:
 	if next_btn != null and is_instance_valid(next_btn):
 		next_btn.grab_focus()
 
-func _draw_tour() -> void:
-	if tour_layer == null:
-		return
-	var w: float = maxf(size.x, 1.0)
-	var h: float = maxf(size.y, 1.0)
-	var r: Rect2 = tour_rect.grow(6.0)
-	var col := Color(0x10 / 255.0, 0x0a / 255.0, 0x14 / 255.0, 0xb8 / 255.0)
-	tour_layer.draw_rect(Rect2(0, 0, w, h), col)
-	tour_layer.draw_set_blend_mode(2)
-	var hole: PackedVector2Array = _tour_rounded_points(r, 10.0)
-	tour_layer.draw_colored_polygon(hole, Color(1, 1, 1, 1))
-	tour_layer.draw_set_blend_mode(0)
-	var gold := Color("#ffd36b")
-	for i in 2:
-		var rr: Rect2 = r.grow(2.0 + float(i) * 3.0)
-		var pts: PackedVector2Array = _tour_rounded_points(rr, 10.0 + 2.0 + float(i) * 3.0)
-		var closed: PackedVector2Array = pts.duplicate()
-		closed.append(pts[0])
-		tour_layer.draw_polyline(closed, Color(gold.r, gold.g, gold.b, 0.2 - float(i) * 0.1), 1.0, true)
-	var main_pts: PackedVector2Array = _tour_rounded_points(r, 10.0)
-	var main_closed: PackedVector2Array = main_pts.duplicate()
-	main_closed.append(main_pts[0])
-	tour_layer.draw_polyline(main_closed, gold, 2.0, true)
 
-func _tour_rounded_points(r: Rect2, radius: float, seg: int = 6) -> PackedVector2Array:
-	var pts := PackedVector2Array()
-	var rr: float = minf(radius, minf(r.size.x, r.size.y) * 0.5)
-	pts.append(Vector2(r.position.x + rr, r.position.y))
-	pts.append(Vector2(r.end.x - rr, r.position.y))
-	for i in range(1, seg + 1):
-		var a: float = -PI * 0.5 + (PI * 0.5) * float(i) / float(seg)
-		pts.append(Vector2(r.end.x - rr + cos(a) * rr, r.position.y + rr + sin(a) * rr))
-	pts.append(Vector2(r.end.x, r.position.y + rr))
-	pts.append(Vector2(r.end.x, r.end.y - rr))
-	for i in range(1, seg + 1):
-		var a: float = 0.0 + (PI * 0.5) * float(i) / float(seg)
-		pts.append(Vector2(r.end.x - rr + cos(a) * rr, r.end.y - rr + sin(a) * rr))
-	pts.append(Vector2(r.end.x - rr, r.end.y))
-	pts.append(Vector2(r.position.x + rr, r.end.y))
-	for i in range(1, seg + 1):
-		var a: float = PI * 0.5 + (PI * 0.5) * float(i) / float(seg)
-		pts.append(Vector2(r.position.x + rr + cos(a) * rr, r.end.y - rr + sin(a) * rr))
-	pts.append(Vector2(r.position.x, r.end.y - rr))
-	pts.append(Vector2(r.position.x, r.position.y + rr))
-	for i in range(1, seg + 1):
-		var a: float = PI + (PI * 0.5) * float(i) / float(seg)
-		pts.append(Vector2(r.position.x + rr + cos(a) * rr, r.position.y + rr + sin(a) * rr))
-	return pts
 
 func _build_overlay() -> void:
 	overlay = Control.new()
