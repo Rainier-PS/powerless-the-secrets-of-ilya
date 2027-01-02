@@ -317,7 +317,8 @@ func _process(delta: float) -> void:
 		return
 	duck_cur = lerpf(duck_cur, duck_target, 1.0 - exp(-delta / 0.2))
 	water_cur = lerpf(water_cur, water_target, 1.0 - exp(-delta / 0.4))
-	_render(ui_voices, ui_pb, 1.0, 2048)
+	if not ui_voices.is_empty():
+		_render(ui_voices, ui_pb, 1.0, 512)
 	if held:
 		return
 	t_music += delta
@@ -330,87 +331,124 @@ func _process(delta: float) -> void:
 		t_amb -= 0.65
 		if on:
 			ambient()
-	_render(voices, pb, (1.0 if on else 0.0) * duck_cur, 4096)
+	_render(voices, pb, (1.0 if on else 0.0) * duck_cur, 1024)
 
 func _render(list: Array, out: AudioStreamGeneratorPlayback, gain: float, cap: int) -> void:
-	if out == null:
+	if out == null or list.is_empty():
 		return
 	var avail: int = out.get_frames_available()
 	if avail <= 0:
 		return
 	var n: int = mini(avail, cap)
+	if n <= 0:
+		return
 	var dt: float = 1.0 / float(SR)
+	var tbl := sine_tbl
+	var mix := PackedFloat32Array()
+	mix.resize(n)
+	mix.fill(0.0)
+	var water_now: float = water_cur
+	var i: int = list.size() - 1
+	while i >= 0:
+		var v: Dictionary = list[i]
+		var vt: float = float(v.t)
+		var delay: float = float(v.delay)
+		var dur: float = float(v.d)
+		var dead := false
+		if v.noise:
+			var b0: float = float(v.b0)
+			var b1: float = float(v.b1)
+			var b2: float = float(v.b2)
+			var a1: float = float(v.a1)
+			var a2: float = float(v.a2)
+			var x1: float = float(v.x1)
+			var x2: float = float(v.x2)
+			var y1: float = float(v.y1)
+			var y2: float = float(v.y2)
+			var vg: float = water_now if v.field == "water" else float(v.v)
+			var decay_base: float = 0.001 / maxf(vg, 0.0001) if dur >= 0.0 else 0.0
+			for s in n:
+				var lt: float = vt - delay
+				vt += dt
+				if lt < 0.0:
+					continue
+				if dur >= 0.0 and lt >= dur:
+					dead = true
+					break
+				var x: float = randf() * 2.0 - 1.0
+				var y: float = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+				x2 = x1
+				x1 = x
+				y2 = y1
+				y1 = y
+				if vg > 0.0:
+					var env: float = vg * pow(decay_base, lt / dur) if dur >= 0.0 else vg
+					mix[s] += y * env
+			v.x1 = x1
+			v.x2 = x2
+			v.y1 = y1
+			v.y2 = y2
+		else:
+			var vv: float = float(v.v)
+			var atk: float = float(v.atk)
+			var decay: float = float(v.decay)
+			var env2: float = float(v.env)
+			var fmult: float = float(v.fmult)
+			var fcur: float = float(v.fcur)
+			var fstep: float = float(v.fstep)
+			var phase: float = float(v.phase)
+			var kind: String = v.kind
+			var is_sine: bool = kind == "sine"
+			var is_square: bool = kind == "square"
+			var is_saw: bool = kind == "sawtooth"
+			var atk_add: float = vv * dt / maxf(atk, 0.0001)
+			var inv_sr: float = 1.0 / float(SR)
+			for s in n:
+				var lt2: float = vt - delay
+				vt += dt
+				if lt2 < 0.0:
+					continue
+				if lt2 >= dur:
+					dead = true
+					break
+				if lt2 < atk:
+					env2 += atk_add
+					if env2 > vv:
+						env2 = vv
+				else:
+					env2 *= decay
+				if fmult != 1.0:
+					fcur *= fmult
+					fstep = fcur * inv_sr
+				phase += fstep
+				if phase >= 1.0:
+					phase -= 1.0
+				var wv: float
+				if is_sine:
+					wv = tbl[int(phase * float(TBL)) & (TBL - 1)]
+				elif is_square:
+					wv = 1.0 if phase < 0.5 else -1.0
+				elif is_saw:
+					wv = 2.0 * phase - 1.0
+				elif phase < 0.25:
+					wv = 4.0 * phase
+				elif phase < 0.75:
+					wv = 2.0 - 4.0 * phase
+				else:
+					wv = 4.0 * phase - 4.0
+				mix[s] += wv * env2
+			v.env = env2
+			v.fcur = fcur
+			v.fstep = fstep
+			v.phase = phase
+		v.t = vt
+		if dead:
+			list.remove_at(i)
+		i -= 1
+	var g: float = clampf(gain, 0.0, 1.0)
 	var buf := PackedVector2Array()
 	buf.resize(n)
-	var tbl := sine_tbl
-	for i in n:
-		var acc := 0.0
-		var j: int = list.size() - 1
-		while j >= 0:
-			var v: Dictionary = list[j]
-			var lt: float = float(v.t) - float(v.delay)
-			if lt < 0.0:
-				v.t = float(v.t) + dt
-				j -= 1
-				continue
-			if v.noise:
-				var dur: float = float(v.d)
-				if dur >= 0.0 and lt >= dur:
-					list.remove_at(j)
-					j -= 1
-					continue
-				var x: float = randf() * 2.0 - 1.0
-				var y: float = float(v.b0) * x + float(v.b1) * float(v.x1) + float(v.b2) * float(v.x2) - float(v.a1) * float(v.y1) - float(v.a2) * float(v.y2)
-				v.x2 = v.x1
-				v.x1 = x
-				v.y2 = v.y1
-				v.y1 = y
-				var g: float = water_cur if v.field == "water" else float(v.v)
-				var env: float = g
-				if dur >= 0.0:
-					env = g * pow(0.001 / maxf(g, 0.0001), lt / dur)
-				if env != 0.0:
-					acc += y * env
-				v.t = float(v.t) + dt
-			else:
-				var dur2: float = float(v.d)
-				if lt >= dur2:
-					list.remove_at(j)
-					j -= 1
-					continue
-				var env2: float = float(v.env)
-				if lt < float(v.atk):
-					env2 += float(v.v) * dt / maxf(float(v.atk), 0.0001)
-					if env2 > float(v.v):
-						env2 = float(v.v)
-				else:
-					env2 *= float(v.decay)
-				v.env = env2
-				if float(v.fmult) != 1.0:
-					var fc: float = float(v.fcur) * float(v.fmult)
-					v.fcur = fc
-					v.fstep = fc / float(SR)
-				var ph: float = float(v.phase) + float(v.fstep)
-				if ph >= 1.0:
-					ph -= 1.0
-				v.phase = ph
-				var kind: String = v.kind
-				var wv := 0.0
-				if kind == "sine":
-					wv = tbl[int(ph * float(TBL)) & (TBL - 1)]
-				elif kind == "square":
-					wv = 1.0 if ph < 0.5 else -1.0
-				elif kind == "sawtooth":
-					wv = 2.0 * ph - 1.0
-				elif ph < 0.25:
-					wv = 4.0 * ph
-				elif ph < 0.75:
-					wv = 2.0 - 4.0 * ph
-				else:
-					wv = 4.0 * ph - 4.0
-				acc += wv * env2
-				v.t = float(v.t) + dt
-			j -= 1
-		var smp: float = clampf(acc * gain, -1.0, 1.0)
-		buf[i] = Vector2(smp, smp)
+	for s in n:
+		var smp: float = clampf(mix[s] * g, -1.0, 1.0)
+		buf[s] = Vector2(smp, smp)
 	out.push_buffer(buf)

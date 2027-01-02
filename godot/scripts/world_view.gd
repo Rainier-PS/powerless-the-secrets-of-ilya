@@ -155,6 +155,8 @@ func _process(delta: float) -> void:
 		return
 	if suspended:
 		return
+	if game != null and game.paused and game.playing_state() and not overview_mode:
+		return
 	T += minf(delta, 0.05) * 1000.0
 	var nu := unit
 	if size.x != _last_size.x or size.y != _last_size.y:
@@ -162,8 +164,12 @@ func _process(delta: float) -> void:
 		_last_size = size
 		if absf(nu - unit) > 0.001:
 			unit = nu
-	if overview_mode or not active or game == null or game.s.is_empty() or not game.playing_state():
+	if overview_mode:
+		glow_layer.visible = false
 		queue_redraw()
+		return
+	if not active or game == null or game.s.is_empty() or not game.playing_state():
+		glow_layer.visible = false
 		return
 	var s: Dictionary = game.s
 	var dt: float = minf(50.0, delta * 1000.0)
@@ -259,11 +265,12 @@ func _process(delta: float) -> void:
 		game.synth.set_key(int(s.chapter))
 		game.synth.ambience(z, Rules.wet(x, y))
 	queue_redraw()
-	if game != null and game.effects:
+	glow_layer.visible = game.effects
+	if game.effects:
 		glow_layer.queue_redraw()
 
 func _draw_glow() -> void:
-	if overview_mode or game == null or not active or not game.playing_state() or not game.effects:
+	if overview_mode or game == null or not game.playing_state() or not game.effects:
 		return
 	if not game.effects:
 		return
@@ -287,7 +294,7 @@ func _draw() -> void:
 	if overview_mode or game == null:
 		_draw_overview()
 		return
-	if not active or not game.playing_state():
+	if not game.playing_state():
 		return
 	var s: Dictionary = game.s
 	var w: float = size.x

@@ -1306,6 +1306,7 @@ func ending() -> void:
 	narrate(e, t + extra, func(): menu(), t)
 
 func _ui_help(next: Callable) -> void:
+	var was_paused := paused
 	_rebuild = func(): _ui_help(next)
 	_sheet_begin("story", "flat")
 	var about_title := _label("About", h1_font(), HORIZONTAL_ALIGNMENT_CENTER, "bold", UiKit.HEAD)
@@ -1371,6 +1372,8 @@ func _ui_help(next: Callable) -> void:
 				tour(true))
 		sheet_box.add_child(b)
 		i += 1
+	if was_paused:
+		set_frozen(true)
 	call_deferred("_fit_sheet")
 
 func help(next: Callable) -> void:
@@ -1380,6 +1383,7 @@ func help(next: Callable) -> void:
 		set_frozen(true)
 
 func _ui_settings(back: Callable, from_pause: bool) -> void:
+	var was_paused := paused
 	_rebuild = func(): _ui_settings(back, from_pause)
 	var cls := "story" if from_pause else "main"
 	_sheet_begin(cls, "flat")
@@ -1388,7 +1392,8 @@ func _ui_settings(back: Callable, from_pause: bool) -> void:
 	var inner: float = maxf(sheet_inner_w - 22.0, 80.0)
 	var btns: Array = []
 	var snd := Button.new()
-	snd.text = ""
+	snd.text = " "
+	snd.tooltip_text = "Sound on or off"
 	snd.focus_mode = Control.FOCUS_ALL
 	snd.add_theme_stylebox_override("normal", UiKit.card(false, c))
 	snd.add_theme_stylebox_override("hover", UiKit.card(true, c))
@@ -1451,6 +1456,8 @@ func _ui_settings(back: Callable, from_pause: bool) -> void:
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			col.add_child(b)
 		sheet_content.add_child(col)
+	if from_pause or was_paused:
+		set_frozen(true)
 	call_deferred("_fit_sheet")
 
 func settings(back: Callable, from_pause: bool) -> void:
@@ -1775,8 +1782,9 @@ func _ui_atlas() -> void:
 			b.tooltip_text = pname
 		else:
 			b.icon = UiKit.tex("icon_lock")
-			b.expand_icon = true
-			b.add_theme_constant_override("icon_max_width", 14)
+			b.add_theme_font_size_override("font_size", 13)
+			b.add_theme_constant_override("icon_max_width", 11)
+			b.add_theme_constant_override("h_separation", 6)
 			b.text = ""
 			b.custom_minimum_size = Vector2(24 if c else 28, 26 if c else 30)
 			b.tooltip_text = ""
@@ -1819,7 +1827,7 @@ func _pin_pressed(b: Button, pins: Array) -> void:
 		o.text = ""
 		o.z_index = 0
 	if not was_shown:
-		b.text = " " + str(b.get_meta("name"))
+		b.text = str(b.get_meta("name"))
 		b.z_index = 1
 	call_deferred("_place_pins", pins)
 

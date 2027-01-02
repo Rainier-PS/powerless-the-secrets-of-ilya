@@ -83,6 +83,6 @@ See `docs/TECHNICAL_WEB.md` and `docs/TECHNICAL_GODOT.md` for full details.
 
 ---
 
-Developer: Rainier Pearson Saputra — https://rainier-ps.pages.dev
+Developer: [Rainier Pearson Saputra](https://rainier-ps.pages.dev/)
 
 Copyright 2027 Rainier Pearson Saputra. All rights reserved.
