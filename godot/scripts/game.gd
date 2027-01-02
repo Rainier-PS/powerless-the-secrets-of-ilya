@@ -968,22 +968,23 @@ func _sheet_begin(cls: String, dim_mode: String = "flat") -> VBoxContainer:
 	return sheet_content
 
 func _fit_sheet() -> void:
-	if sheet_scroll == null or not is_instance_valid(sheet_scroll) or sheet_content == null or not is_instance_valid(sheet_content) or sheet_box == null or not is_instance_valid(sheet_box):
+	if sheet_scroll == null or not is_instance_valid(sheet_scroll) or sheet_content == null or not is_instance_valid(sheet_content):
 		return
 	await get_tree().process_frame
 	await get_tree().process_frame
-	if sheet_scroll == null or not is_instance_valid(sheet_scroll) or sheet_content == null or not is_instance_valid(sheet_content) or sheet_box == null or not is_instance_valid(sheet_box):
+	if sheet_scroll == null or not is_instance_valid(sheet_scroll) or sheet_content == null or not is_instance_valid(sheet_content):
 		return
 	var ch: float = sheet_content.get_combined_minimum_size().y
 	var footer_h := 0.0
-	var first_footer := true
-	for c in sheet_box.get_children():
-		if c == sheet_scroll:
-			continue
-		if not first_footer:
-			footer_h += 8.0
-		first_footer = false
-		footer_h += c.get_combined_minimum_size().y
+	if sheet_box != null and is_instance_valid(sheet_box):
+		var first_footer := true
+		for c in sheet_box.get_children():
+			if c == sheet_scroll:
+				continue
+			if not first_footer:
+				footer_h += 8.0
+			first_footer = false
+			footer_h += c.get_combined_minimum_size().y
 	var max_h: float = maxf(60.0, size.y * sheet_ratio - sheet_pad_v - 30.0 - footer_h)
 	sheet_scroll.custom_minimum_size.y = minf(ch + 4.0, max_h)
 
@@ -991,8 +992,7 @@ func _sheet_title(text: String, fs: int = 0, align: HorizontalAlignment = HORIZO
 	var t := _label(text, fs if fs > 0 else h1_font(), align, "bold", UiKit.HEAD)
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	t.custom_minimum_size = Vector2(maxf(sheet_inner_w - 22.0, 80.0), 0)
-	sheet_box.add_child(t)
-	sheet_box.move_child(t, 0)
+	sheet_content.add_child(t)
 	return t
 
 func close() -> void:
@@ -1308,7 +1308,11 @@ func ending() -> void:
 func _ui_help(next: Callable) -> void:
 	_rebuild = func(): _ui_help(next)
 	_sheet_begin("story", "flat")
-	_sheet_title("About")
+	var about_title := _label("About", h1_font(), HORIZONTAL_ALIGNMENT_CENTER, "bold", UiKit.HEAD)
+	about_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	about_title.custom_minimum_size = Vector2(maxf(sheet_inner_w - 22.0, 80.0), 0)
+	sheet_box.add_child(about_title)
+	sheet_box.move_child(about_title, 0)
 	var inner: float = maxf(sheet_inner_w - 22.0, 80.0)
 	var fs: int = base_font()
 	var head_col := UiKit.HEAD
