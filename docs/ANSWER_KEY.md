@@ -1,4 +1,7 @@
 # Answer key (spoilers)
+
+Updated: 2 January 2027.
+
 Visit optional leads first: they vanish when the chapter closes.
 
 | Chapter | Leads | Puzzle answer |
