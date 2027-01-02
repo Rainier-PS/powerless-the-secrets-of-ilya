@@ -24,7 +24,7 @@ import {
   prefs,
   setPref,
 } from "./audio";
-import { open, shut, talk, prologue, guide, endings } from "./lines";
+import { open, shut, talk, prologue, endings } from "./lines";
 import { speak, hush, voiceOn, voicePause } from "./voice";
 const $ = (i: string) => document.getElementById(i)!;
 const KEY = "ilya-save";
@@ -502,7 +502,7 @@ function pause() {
     el("p", "Sound and animation are stopped while you are here."),
     row(
       btn("Resume", close),
-      btn("Guide", () => help(pause)),
+      btn("About", () => about(pause)),
       btn("Timeline", timeline),
       btn("Settings", () => settings(pause)),
       btn("Main menu", menu, "quiet"),
@@ -707,11 +707,60 @@ function settings(back: () => void) {
   );
   if (paused_) freeze(true);
 }
-const help = (next: () => void) => {
+const about = (next: () => void) => {
+  const move = touchy
+    ? "Tap a spot on the ground to walk there. Drag on the screen for a joystick."
+    : "WASD or arrow keys to walk. Hold the mouse button to walk toward the cursor.";
+  const examine = touchy
+    ? "Tap the Examine button when a lead is near."
+    : "Press E, Space, or Enter to examine a nearby lead.";
+  const map = touchy ? "Map button: travel to unlocked places." : "Map (M): travel to unlocked places.";
+  const bag = touchy ? "Satchel button: view collected items." : "Satchel (I): view collected items.";
+  const menus = touchy
+    ? "Menu button: Pause, Timeline, Settings, About."
+    : "Pause (Esc or Menu): Timeline, Settings, About.";
+  const html = [
+    "<strong>HOW TO PLAY</strong>",
+    "",
+    "<strong>Movement</strong>",
+    move,
+    "",
+    "<strong>Examine</strong>",
+    examine,
+    "",
+    "<strong>Leads and clues</strong>",
+    "Gold diamonds mark leads. Gold arrows point to distant ones; tap or click an arrow to see its name.",
+    "Optional leads close with the chapter, so visit them early.",
+    "",
+    "<strong>Evidence board (J)</strong>",
+    "Click or tap a clue, then a related one. Make three connections before facing Lord Voss, or the case stays unfinished.",
+    "",
+    "<strong>Travel and items</strong>",
+    map,
+    bag,
+    "",
+    "<strong>Menus</strong>",
+    menus,
+    "H opens this About screen.",
+    "",
+    "<strong>Saving</strong>",
+    "The game saves automatically.",
+  ].join("\n");
+  const how = el("p", "", "help");
+  how.style.whiteSpace = "pre-line";
+  how.innerHTML = html;
+  const legal = el("p", "© 2027 Rainier Pearson Saputra. All rights reserved.\nUnofficial fan project. Not affiliated with the author or publisher of the source material.");
+  legal.style.fontSize = "14px";
+  legal.style.opacity = "0.7";
+  legal.style.whiteSpace = "pre-line";
+  legal.style.overflow = "visible";
+  legal.style.textAlign = "center";
+  legal.style.marginTop = "12px";
   sheet(
-    "How to play",
+    "About",
     "story",
-    el("p", guide, "help"),
+    how,
+    legal,
     row(
       btn("Got it", next),
       ...(s
@@ -746,7 +795,7 @@ function menu() {
           ]
         : []),
       btn("New investigation", choose),
-      btn("How to play", () => help(menu)),
+      btn("About", () => about(menu)),
       btn("Settings", () => settings(menu)),
     ),
   );
@@ -851,7 +900,7 @@ addEventListener("keydown", (e) => {
     else if (!busy() && near) examine(near);
   } else if (k === "escape") busy() ? close() : pause();
   else if (!busy()) {
-    if (k === "h") help(close);
+    if (k === "h") about(close);
     if (k === "m") atlas();
     if (k === "j") board();
     if (k === "i") satchel();

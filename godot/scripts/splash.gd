@@ -48,6 +48,7 @@ class FrameLayer extends Control:
 			draw_string(f, p, "✦", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, GOLD)
 
 var still := false
+var suspended := false
 var t := 0.0
 var armed := false
 var _stars: Array = []
@@ -431,6 +432,8 @@ func queue_redraw_sky() -> void:
 		_anim.queue_redraw()
 
 func _process(delta: float) -> void:
+	if suspended:
+		return
 	if not still:
 		t += delta * 1000.0
 		if _anim != null:

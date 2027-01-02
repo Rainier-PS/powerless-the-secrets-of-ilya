@@ -17,6 +17,7 @@ var glow_layer: Control
 var fx_layer: Control
 var fade := 1.0
 var last_kind := ""
+var suspended := false
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -65,6 +66,8 @@ func open(kind_name: String, npc_id: String, hero_id: String) -> void:
 
 func _process(delta: float) -> void:
 	if not visible:
+		return
+	if suspended or frozen:
 		return
 	if not frozen:
 		T += delta * 1000.0

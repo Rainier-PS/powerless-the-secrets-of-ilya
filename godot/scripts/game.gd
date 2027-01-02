@@ -30,6 +30,7 @@ const PLACES := [
 var s: Dictionary = {}
 var wide := true
 var paused := false
+var _bg_suspended := false
 var effects := true
 var calm := false
 var arrows := true
@@ -82,6 +83,7 @@ var goal_info := ""
 var sheet_scroll: ScrollContainer
 var sheet_panel: PanelContainer
 var sheet_content: VBoxContainer
+var sheet_box: VBoxContainer
 var sheet_inner_w := 600.0
 var sheet_ratio := 0.94
 var sheet_pad_v := 44.0
@@ -828,9 +830,38 @@ func has_haptics() -> bool:
 
 func set_frozen(on: bool) -> void:
 	paused = on
-	synth.hold(on)
-	room_view.frozen = on
-	voice.voice_pause(on)
+	if room_view != null:
+		room_view.frozen = on
+	_sync_hold()
+
+func _sync_hold() -> void:
+	var h: bool = paused or _bg_suspended
+	synth.hold(h)
+	voice.voice_pause(h)
+
+func _suspend_bg() -> void:
+	if _bg_suspended:
+		return
+	_bg_suspended = true
+	if world != null:
+		world.suspended = true
+	if room_view != null:
+		room_view.suspended = true
+	if splash != null and is_instance_valid(splash):
+		splash.set("suspended", true)
+	_sync_hold()
+
+func _resume_bg() -> void:
+	if not _bg_suspended:
+		return
+	_bg_suspended = false
+	if world != null:
+		world.suspended = false
+	if room_view != null:
+		room_view.suspended = false
+	if splash != null and is_instance_valid(splash):
+		splash.set("suspended", false)
+	_sync_hold()
 
 func set_overview() -> void:
 	wide = true
@@ -870,6 +901,7 @@ func _clear_overlay() -> void:
 	sheet_scroll = null
 	sheet_panel = null
 	sheet_content = null
+	sheet_box = null
 
 func _sheet_width(cls: String) -> float:
 	var w: float = size.x
@@ -918,34 +950,49 @@ func _sheet_begin(cls: String, dim_mode: String = "flat") -> VBoxContainer:
 	var cm_r: float = style.content_margin_right
 	sheet_pad_v = style.content_margin_top + style.content_margin_bottom
 	sheet_inner_w = width - cm_l - cm_r
+	var box := VBoxContainer.new()
+	box.name = "SheetBox"
+	box.add_theme_constant_override("separation", 8)
+	sheet_panel.add_child(box)
+	sheet_box = box
 	sheet_scroll = ScrollContainer.new()
 	sheet_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sheet_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	sheet_scroll.custom_minimum_size = Vector2(sheet_inner_w, 10.0)
-	sheet_panel.add_child(sheet_scroll)
+	box.add_child(sheet_scroll)
 	sheet_content = VBoxContainer.new()
 	sheet_content.add_theme_constant_override("separation", 8)
-	sheet_content.custom_minimum_size = Vector2(maxf(sheet_inner_w - 14.0, 80.0), 0)
+	sheet_content.custom_minimum_size = Vector2(maxf(sheet_inner_w - 22.0, 80.0), 0)
 	sheet_scroll.add_child(sheet_content)
 	call_deferred("_fit_sheet")
 	return sheet_content
 
 func _fit_sheet() -> void:
-	if sheet_scroll == null or not is_instance_valid(sheet_scroll) or sheet_content == null or not is_instance_valid(sheet_content):
+	if sheet_scroll == null or not is_instance_valid(sheet_scroll) or sheet_content == null or not is_instance_valid(sheet_content) or sheet_box == null or not is_instance_valid(sheet_box):
 		return
 	await get_tree().process_frame
 	await get_tree().process_frame
-	if sheet_scroll == null or not is_instance_valid(sheet_scroll) or sheet_content == null or not is_instance_valid(sheet_content):
+	if sheet_scroll == null or not is_instance_valid(sheet_scroll) or sheet_content == null or not is_instance_valid(sheet_content) or sheet_box == null or not is_instance_valid(sheet_box):
 		return
 	var ch: float = sheet_content.get_combined_minimum_size().y
-	var max_h: float = maxf(60.0, size.y * sheet_ratio - sheet_pad_v - 30.0)
+	var footer_h := 0.0
+	var first_footer := true
+	for c in sheet_box.get_children():
+		if c == sheet_scroll:
+			continue
+		if not first_footer:
+			footer_h += 8.0
+		first_footer = false
+		footer_h += c.get_combined_minimum_size().y
+	var max_h: float = maxf(60.0, size.y * sheet_ratio - sheet_pad_v - 30.0 - footer_h)
 	sheet_scroll.custom_minimum_size.y = minf(ch + 4.0, max_h)
 
 func _sheet_title(text: String, fs: int = 0, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_CENTER) -> Label:
 	var t := _label(text, fs if fs > 0 else h1_font(), align, "bold", UiKit.HEAD)
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	t.custom_minimum_size = Vector2(maxf(sheet_inner_w - 14.0, 80.0), 0)
-	sheet_content.add_child(t)
+	t.custom_minimum_size = Vector2(maxf(sheet_inner_w - 22.0, 80.0), 0)
+	sheet_box.add_child(t)
+	sheet_box.move_child(t, 0)
 	return t
 
 func close() -> void:
@@ -977,7 +1024,7 @@ func _ui_menu() -> void:
 	var old := read_save()
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 8)
-	col.custom_minimum_size = Vector2(maxf(sheet_inner_w - 14.0, 80.0), 0)
+	col.custom_minimum_size = Vector2(maxf(sheet_inner_w - 22.0, 80.0), 0)
 	if short:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
@@ -1000,7 +1047,7 @@ func _ui_menu() -> void:
 				else:
 					close()])
 		list.append(["New investigation", func(): choose()])
-		list.append(["How to play", func(): help(func(): menu())])
+		list.append(["About", func(): help(func(): menu())])
 		list.append(["Settings", func(): settings(func(): menu(), false)])
 		for i in list.size():
 			var b := _btn(list[i][0], list[i][1], "main")
@@ -1017,7 +1064,7 @@ func _ui_menu() -> void:
 				else:
 					close()])
 		list2.append(["New investigation", func(): choose()])
-		list2.append(["How to play", func(): help(func(): menu())])
+		list2.append(["About", func(): help(func(): menu())])
 		list2.append(["Settings", func(): settings(func(): menu(), false)])
 		for it in list2:
 			var b := _btn(it[0], it[1], "main")
@@ -1040,7 +1087,7 @@ func _ui_choose() -> void:
 	_sheet_title("Choose your investigator")
 	var pick := HBoxContainer.new()
 	pick.add_theme_constant_override("separation", 8 if c else 18)
-	pick.custom_minimum_size = Vector2(maxf(sheet_inner_w - 14.0, 80.0), 0)
+	pick.custom_minimum_size = Vector2(maxf(sheet_inner_w - 22.0, 80.0), 0)
 	pick.alignment = BoxContainer.ALIGNMENT_CENTER
 	sheet_content.add_child(pick)
 	pick.add_child(_hero_button("paedyn"))
@@ -1069,7 +1116,7 @@ func _hero_button(h: String) -> Button:
 		s = Rules.fresh(h)
 		save()
 		cinema())
-	var inner_w: float = (sheet_inner_w - 14.0 - (8.0 if c else 18.0)) * 0.5 - 26.0
+	var inner_w: float = (sheet_inner_w - 22.0 - (8.0 if c else 18.0)) * 0.5 - 26.0
 	var img_h: float = minf(inner_w * 560.0 / 480.0, (0.34 if short_screen() else 0.36) * size.y)
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1147,12 +1194,12 @@ func cinema() -> void:
 	sheet_panel.add_child(sheet_scroll)
 	sheet_content = VBoxContainer.new()
 	sheet_content.add_theme_constant_override("separation", 6)
-	sheet_content.custom_minimum_size = Vector2(maxf(sheet_inner_w - 14.0, 80.0), 0)
+	sheet_content.custom_minimum_size = Vector2(maxf(sheet_inner_w - 22.0, 80.0), 0)
 	sheet_scroll.add_child(sheet_content)
 	_cine_lines = str(Rules.lines.prologue).split("|")
 	_cine_labels = []
 	for line in _cine_lines:
-		var p := _para(str(line), cine_font(), sheet_inner_w - 14.0, HORIZONTAL_ALIGNMENT_CENTER, "semi")
+		var p := _para(str(line), cine_font(), sheet_inner_w - 22.0, HORIZONTAL_ALIGNMENT_CENTER, "semi")
 		p.modulate = Color(1, 1, 1, 0)
 		sheet_content.add_child(p)
 		_cine_labels.append(p)
@@ -1236,7 +1283,7 @@ func _ui_narrate(title: String, text: String, next: Callable) -> void:
 	_rebuild = func(): _ui_narrate(title, text, next)
 	_sheet_begin("story", "flat")
 	_sheet_title(title)
-	sheet_content.add_child(_para(text, story_font(), sheet_inner_w - 14.0, HORIZONTAL_ALIGNMENT_CENTER))
+	sheet_content.add_child(_para(text, story_font(), sheet_inner_w - 22.0, HORIZONTAL_ALIGNMENT_CENTER))
 	sheet_content.add_child(_wide_btn("Continue", next))
 	call_deferred("_fit_sheet")
 
@@ -1261,9 +1308,51 @@ func ending() -> void:
 func _ui_help(next: Callable) -> void:
 	_rebuild = func(): _ui_help(next)
 	_sheet_begin("story", "flat")
-	_sheet_title("How to play")
-	var p := _para(str(Rules.lines.guide), 19, sheet_inner_w - 14.0, HORIZONTAL_ALIGNMENT_LEFT)
-	sheet_content.add_child(p)
+	_sheet_title("About")
+	var inner: float = maxf(sheet_inner_w - 22.0, 80.0)
+	var fs: int = base_font()
+	var head_col := UiKit.HEAD
+	sheet_content.add_child(_label("HOW TO PLAY", fs, HORIZONTAL_ALIGNMENT_LEFT, "bold", head_col))
+	var move_txt: String
+	if touch_ui:
+		move_txt = "Tap a spot on the ground to walk there. Drag on the screen for a joystick."
+	else:
+		move_txt = "WASD or arrow keys to walk. Hold the mouse button to walk toward the cursor."
+	sheet_content.add_child(_label("Movement", fs, HORIZONTAL_ALIGNMENT_LEFT, "bold", head_col))
+	sheet_content.add_child(_para(move_txt, fs, inner, HORIZONTAL_ALIGNMENT_LEFT))
+	var examine_txt: String
+	if touch_ui:
+		examine_txt = "Tap the Examine button when a lead is near."
+	else:
+		examine_txt = "Press E, Space, or Enter to examine a nearby lead."
+	sheet_content.add_child(_label("Examine", fs, HORIZONTAL_ALIGNMENT_LEFT, "bold", head_col))
+	sheet_content.add_child(_para(examine_txt, fs, inner, HORIZONTAL_ALIGNMENT_LEFT))
+	sheet_content.add_child(_label("Leads and clues", fs, HORIZONTAL_ALIGNMENT_LEFT, "bold", head_col))
+	sheet_content.add_child(_para("Gold diamonds mark leads. Gold arrows point to distant ones; tap or click an arrow to see its name. Optional leads close with the chapter, so visit them early.", fs, inner, HORIZONTAL_ALIGNMENT_LEFT))
+	sheet_content.add_child(_label("Evidence board", fs, HORIZONTAL_ALIGNMENT_LEFT, "bold", head_col))
+	sheet_content.add_child(_para("Click or tap a clue, then a related one. Make three connections before facing Lord Voss, or the case stays unfinished.", fs, inner, HORIZONTAL_ALIGNMENT_LEFT))
+	sheet_content.add_child(_label("Travel and items", fs, HORIZONTAL_ALIGNMENT_LEFT, "bold", head_col))
+	var travel_txt: String
+	if touch_ui:
+		travel_txt = "Map button: travel to unlocked places. Satchel button: view collected items."
+	else:
+		travel_txt = "Map (M): travel to unlocked places. Satchel (I): view collected items."
+	sheet_content.add_child(_para(travel_txt, fs, inner, HORIZONTAL_ALIGNMENT_LEFT))
+	sheet_content.add_child(_label("Menus", fs, HORIZONTAL_ALIGNMENT_LEFT, "bold", head_col))
+	var menus_txt: String
+	if touch_ui:
+		menus_txt = "Menu button: Pause, Timeline, Settings, About."
+	else:
+		menus_txt = "Pause (Esc or Menu): Timeline, Settings, About."
+	sheet_content.add_child(_para(menus_txt + " H opens this About screen.", fs, inner, HORIZONTAL_ALIGNMENT_LEFT))
+	sheet_content.add_child(_label("Saving", fs, HORIZONTAL_ALIGNMENT_LEFT, "bold", head_col))
+	sheet_content.add_child(_para("The game saves automatically.", fs, inner, HORIZONTAL_ALIGNMENT_LEFT))
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(0, 8)
+	sheet_box.add_child(spacer)
+	var legal := _para("© 2027 Rainier Pearson Saputra. All rights reserved.\nUnofficial fan project. Not affiliated with the author or publisher of the source material.", 14, inner, HORIZONTAL_ALIGNMENT_CENTER)
+	legal.modulate = Color(1, 1, 1, 0.7)
+	sheet_box.add_child(legal)
 	var btns: Array = ["Got it"]
 	if not s.is_empty():
 		btns.append("Take the tour")
@@ -1276,7 +1365,7 @@ func _ui_help(next: Callable) -> void:
 			else:
 				close()
 				tour(true))
-		sheet_content.add_child(b)
+		sheet_box.add_child(b)
 		i += 1
 	call_deferred("_fit_sheet")
 
@@ -1292,7 +1381,7 @@ func _ui_settings(back: Callable, from_pause: bool) -> void:
 	_sheet_begin(cls, "flat")
 	_sheet_title("Settings")
 	var c := compact()
-	var inner: float = maxf(sheet_inner_w - 14.0, 80.0)
+	var inner: float = maxf(sheet_inner_w - 22.0, 80.0)
 	var btns: Array = []
 	var snd := Button.new()
 	snd.text = ""
@@ -1372,12 +1461,12 @@ func _ui_pause() -> void:
 	_sheet_begin("story", "flat")
 	set_frozen(true)
 	_sheet_title("Paused")
-	sheet_content.add_child(_para("Sound and animation are stopped while you are here.", story_font(), sheet_inner_w - 14.0, HORIZONTAL_ALIGNMENT_CENTER))
-	var inner: float = maxf(sheet_inner_w - 14.0, 80.0)
+	sheet_content.add_child(_para("Sound and animation are stopped while you are here.", story_font(), sheet_inner_w - 22.0, HORIZONTAL_ALIGNMENT_CENTER))
+	var inner: float = maxf(sheet_inner_w - 22.0, 80.0)
 	var cols := maxi(1, int(floor((inner + 8.0) / (150.0 + 8.0))))
 	sheet_content.add_child(_grid([
 		_btn("Resume", func(): close()),
-		_btn("Guide", func(): help(func(): pause_menu())),
+		_btn("About", func(): help(func(): pause_menu())),
 		_btn("Timeline", func(): timeline()),
 		_btn("Settings", func(): settings(func(): pause_menu(), true)),
 		_btn("Main menu", func(): menu()),
@@ -1397,7 +1486,7 @@ func _ui_timeline() -> void:
 	var over: bool = s.has("ending") and s.ending != ""
 	var part := 0.0
 	var found := ""
-	var inner: float = maxf(sheet_inner_w - 14.0, 80.0)
+	var inner: float = maxf(sheet_inner_w - 22.0, 80.0)
 	var fs := base_font()
 	var rows: Array = []
 	for i in Rules.story.chapters.size():
@@ -1515,7 +1604,7 @@ func _ui_board(first: String) -> void:
 	_sheet_begin("wide", "flat")
 	var c := compact()
 	_sheet_title("Investigation board")
-	var inner: float = maxf(sheet_inner_w - 14.0, 80.0)
+	var inner: float = maxf(sheet_inner_w - 22.0, 80.0)
 	var fs := base_font()
 	var intro_txt: String = "Choose the clue it connects to." if first != "" else "Choose two related clues. %d deductions found; three prove the case." % s.links.size()
 	sheet_content.add_child(_para(intro_txt, fs, inner))
@@ -1537,7 +1626,7 @@ func _ui_board(first: String) -> void:
 		var pad: float = 0.0
 		var wall_inner: float = 0.0
 		if is_instance_valid(sheet_scroll) and sheet_scroll.size.x > 0.0:
-			wall_inner = sheet_scroll.size.x - 14.0 - 12.0 - (20.0 if c else 44.0)
+			wall_inner = sheet_scroll.size.x - 22.0 - 12.0 - (20.0 if c else 44.0)
 		if wall_inner <= 0.0:
 			wall_inner = inner - 12.0 - (20.0 if c else 44.0)
 		grid.columns = 2 if c else maxi(1, int(floor((wall_inner + 34.0) / (200.0 + 34.0))))
@@ -1625,7 +1714,7 @@ func _ui_atlas() -> void:
 	_sheet_begin("wide", "flat")
 	var c := compact()
 	_sheet_title("The kingdom of Ilya")
-	var inner: float = maxf(sheet_inner_w - 14.0, 80.0)
+	var inner: float = maxf(sheet_inner_w - 22.0, 80.0)
 	var mw: float = minf(inner - 16.0, size.y * 0.77)
 	var mh: float = mw * 1122.0 / 1402.0
 	var wrap := CenterContainer.new()
@@ -1741,7 +1830,7 @@ func _ui_satchel() -> void:
 	_sheet_begin("wide", "flat")
 	var c := compact()
 	_sheet_title("Satchel")
-	var inner: float = maxf(sheet_inner_w - 14.0, 80.0)
+	var inner: float = maxf(sheet_inner_w - 22.0, 80.0)
 	var fs := base_font()
 	var flow := HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", 18)
@@ -1938,7 +2027,7 @@ func examine(p: Dictionary) -> void:
 		_rebuild = func(): _ui_thin_case(p)
 		set_frozen(false)
 		_sheet_title("Your case is thin")
-		sheet_content.add_child(_para("You have %d of the 3 deductions needed. Confronting Voss now ends the story unresolved." % s.links.size(), story_font(), sheet_inner_w - 14.0, HORIZONTAL_ALIGNMENT_CENTER))
+		sheet_content.add_child(_para("You have %d of the 3 deductions needed. Confronting Voss now ends the story unresolved." % s.links.size(), story_font(), sheet_inner_w - 22.0, HORIZONTAL_ALIGNMENT_CENTER))
 		sheet_content.add_child(_flow([_btn("Return to the board", func(): board()), _btn("Confront him anyway", func(): _examine_go(p), "quiet")]))
 		call_deferred("_fit_sheet")
 		if was_paused:
@@ -1950,7 +2039,7 @@ func _ui_thin_case(p: Dictionary) -> void:
 	_rebuild = func(): _ui_thin_case(p)
 	_sheet_begin("story", "flat")
 	_sheet_title("Your case is thin")
-	sheet_content.add_child(_para("You have %d of the 3 deductions needed. Confronting Voss now ends the story unresolved." % s.links.size(), story_font(), sheet_inner_w - 14.0, HORIZONTAL_ALIGNMENT_CENTER))
+	sheet_content.add_child(_para("You have %d of the 3 deductions needed. Confronting Voss now ends the story unresolved." % s.links.size(), story_font(), sheet_inner_w - 22.0, HORIZONTAL_ALIGNMENT_CENTER))
 	sheet_content.add_child(_flow([_btn("Return to the board", func(): board()), _btn("Confront him anyway", func(): _examine_go(p), "quiet")]))
 	call_deferred("_fit_sheet")
 
@@ -2052,13 +2141,9 @@ func _notification(what: int) -> void:
 	if synth == null or voice == null:
 		return
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
-		if not paused:
-			synth.hold(true)
-		voice.voice_pause(true)
+		_suspend_bg()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_APPLICATION_RESUMED:
-		if not paused:
-			synth.hold(false)
-		voice.voice_pause(false)
+		_resume_bg()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
 		if not s.is_empty():
 			save()

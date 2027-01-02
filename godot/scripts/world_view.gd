@@ -36,6 +36,7 @@ var overview_mode := true
 var active := false
 var ov_p := 0.0
 var fill_height := false
+var suspended := false
 var glow_layer: Control
 
 func _ready() -> void:
@@ -152,7 +153,9 @@ func _clamp_cam(v: float, view: float, m: float) -> float:
 func _process(delta: float) -> void:
 	if not visible:
 		return
-	T += delta * 1000.0
+	if suspended:
+		return
+	T += minf(delta, 0.05) * 1000.0
 	var nu := unit
 	if size.x != _last_size.x or size.y != _last_size.y:
 		nu = _calc_unit()
@@ -161,7 +164,6 @@ func _process(delta: float) -> void:
 			unit = nu
 	if overview_mode or not active or game == null or game.s.is_empty() or not game.playing_state():
 		queue_redraw()
-		glow_layer.queue_redraw()
 		return
 	var s: Dictionary = game.s
 	var dt: float = minf(50.0, delta * 1000.0)
@@ -257,7 +259,8 @@ func _process(delta: float) -> void:
 		game.synth.set_key(int(s.chapter))
 		game.synth.ambience(z, Rules.wet(x, y))
 	queue_redraw()
-	glow_layer.queue_redraw()
+	if game != null and game.effects:
+		glow_layer.queue_redraw()
 
 func _draw_glow() -> void:
 	if overview_mode or game == null or not active or not game.playing_state() or not game.effects:
