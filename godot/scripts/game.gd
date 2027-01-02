@@ -4,14 +4,27 @@ const SplashScene = preload("res://scripts/splash.gd")
 const SAVE_PATH := "user://ilya-save.json"
 const SET_PATH := "user://ilya-settings.json"
 const ITEMS := {
-	"doc": "Torn royal decree", "seal": "Adviser’s seal", "letter": "Archive letter", "ribbon": "Gold thread",
-	"ledger": "Hidden ledger", "notes": "Meeting notes", "order": "Removal order",
+	"doc": "Torn royal decree",
+	"seal": "Adviser’s seal",
+	"letter": "Archive letter",
+	"ribbon": "Gold thread",
+	"ledger": "Hidden ledger",
+	"notes": "Meeting notes",
+	"order": "Removal order",
 }
-const ROOM_OF := {"r": "archive", "d": "study", "k": "hall", "s": "storage", "o": "ruin", "h": "shrine", "u": "cave", "t": "throne"}
+const ROOM_OF := {
+	"r": "archive", "d": "study", "k": "hall", "s": "storage",
+	"o": "ruin", "h": "shrine", "u": "cave", "t": "throne",
+}
 const PLACES := [
-	["Royal Palace", 700, 330, 0], ["Palace Gardens", 990, 310, 0], ["Marketplace", 715, 575, 1],
-	["Residential Area", 1050, 575, 1], ["Whispering Forest", 305, 465, 2], ["Old Archives", 300, 860, 2],
-	["Underground Chamber", 730, 905, 3], ["Throne Room", 1150, 905, 4],
+	["Royal Palace", 700, 330, 0],
+	["Palace Gardens", 990, 310, 0],
+	["Marketplace", 715, 575, 1],
+	["Residential Area", 1050, 575, 1],
+	["Whispering Forest", 305, 465, 2],
+	["Old Archives", 300, 860, 2],
+	["Underground Chamber", 730, 905, 3],
+	["Throne Room", 1150, 905, 4],
 ]
 
 var s: Dictionary = {}
@@ -290,7 +303,27 @@ func _make_vignette() -> ColorRect:
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var sh := Shader.new()
-	sh.code = "shader_type canvas_item;\nuniform vec2 res = vec2(1280.0, 720.0);\nuniform vec4 tint : source_color = vec4(0.0706, 0.0471, 0.0863, 1.0);\nfloat phi(float z) {\n\tfloat x = abs(z) * 0.70710678;\n\tfloat t = 1.0 / (1.0 + 0.3275911 * x);\n\tfloat y = 1.0 - (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t) * exp(-x * x);\n\treturn 0.5 * (1.0 + (z >= 0.0 ? y : -y));\n}\nfloat hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\nvoid fragment() {\n\tvec2 p = UV * res;\n\tfloat dx = min(p.x, res.x - p.x);\n\tfloat dy = min(p.y, res.y - p.y);\n\tfloat fx = phi((dx - 38.0) / 58.0);\n\tfloat fy = phi((dy - 38.0) / 58.0);\n\tfloat a = 0.45 * (1.0 - fx * fy) + (hash(FRAGCOORD.xy) - 0.5) / 255.0;\n\tCOLOR = vec4(tint.rgb, clamp(a, 0.0, 1.0));\n}\n"
+	sh.code = """
+shader_type canvas_item;
+uniform vec2 res = vec2(1280.0, 720.0);
+uniform vec4 tint : source_color = vec4(0.0706, 0.0471, 0.0863, 1.0);
+float phi(float z) {
+	float x = abs(z) * 0.70710678;
+	float t = 1.0 / (1.0 + 0.3275911 * x);
+	float y = 1.0 - (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t) * exp(-x * x);
+	return 0.5 * (1.0 + (z >= 0.0 ? y : -y));
+}
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void fragment() {
+	vec2 p = UV * res;
+	float dx = min(p.x, res.x - p.x);
+	float dy = min(p.y, res.y - p.y);
+	float fx = phi((dx - 38.0) / 58.0);
+	float fy = phi((dy - 38.0) / 58.0);
+	float a = 0.45 * (1.0 - fx * fy) + (hash(FRAGCOORD.xy) - 0.5) / 255.0;
+	COLOR = vec4(tint.rgb, clamp(a, 0.0, 1.0));
+}
+	"""
 	var mat := ShaderMaterial.new()
 	mat.shader = sh
 	v.material = mat
@@ -400,7 +433,12 @@ func _build_dock() -> void:
 	dock_btns = []
 	var c := compact()
 	dock.add_theme_constant_override("h_separation", 4 if c else 6)
-	for item in [["Map", "icon_map", func(): atlas()], ["Evidence", "icon_board", func(): board()], ["Satchel", "icon_bag", func(): satchel()], ["Menu", "icon_menu", func(): pause_menu()]]:
+	for item in [
+		["Map", "icon_map", func(): atlas()],
+		["Evidence", "icon_board", func(): board()],
+		["Satchel", "icon_bag", func(): satchel()],
+		["Menu", "icon_menu", func(): pause_menu()],
+	]:
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
 		b.text = ""
@@ -512,7 +550,25 @@ func _build_dialogue() -> void:
 	dlg_portrait.size_flags_vertical = Control.SIZE_SHRINK_END
 	dlg_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sh := Shader.new()
-	sh.code = "shader_type canvas_item;\nuniform vec2 box_size = vec2(330.0, 385.0);\nuniform float border_px = 3.0;\nvoid fragment() {\n\tvec2 p = UV * box_size;\n\tvec2 half_s = box_size * 0.5;\n\tfloat r = p.y < half_s.y ? min(120.0, half_s.x) : 4.0;\n\tvec2 q = abs(p - half_s);\n\tvec2 d = q - (half_s - vec2(r));\n\tfloat dist = length(max(d, vec2(0.0))) + min(max(d.x, d.y), 0.0) - r;\n\tfloat aa = clamp(0.5 - dist, 0.0, 1.0);\n\tif (aa <= 0.0) { discard; }\n\tvec3 col = texture(TEXTURE, UV).rgb;\n\tfloat b = clamp(-(dist + border_px) + 0.5, 0.0, 1.0);\n\tcol = mix(vec3(0.773, 0.608, 0.333), col, b);\n\tCOLOR = vec4(col, aa);\n}\n"
+	sh.code = """
+shader_type canvas_item;
+uniform vec2 box_size = vec2(330.0, 385.0);
+uniform float border_px = 3.0;
+void fragment() {
+	vec2 p = UV * box_size;
+	vec2 half_s = box_size * 0.5;
+	float r = p.y < half_s.y ? min(120.0, half_s.x) : 4.0;
+	vec2 q = abs(p - half_s);
+	vec2 d = q - (half_s - vec2(r));
+	float dist = length(max(d, vec2(0.0))) + min(max(d.x, d.y), 0.0) - r;
+	float aa = clamp(0.5 - dist, 0.0, 1.0);
+	if (aa <= 0.0) { discard; }
+	vec3 col = texture(TEXTURE, UV).rgb;
+	float b = clamp(-(dist + border_px) + 0.5, 0.0, 1.0);
+	col = mix(vec3(0.773, 0.608, 0.333), col, b);
+	COLOR = vec4(col, aa);
+}
+	"""
 	var sm := ShaderMaterial.new()
 	sm.shader = sh
 	dlg_portrait.material = sm
@@ -551,7 +607,35 @@ func _build_tour() -> void:
 	tour_layer.mouse_filter = Control.MOUSE_FILTER_STOP
 	tour_layer.visible = false
 	var sh := Shader.new()
-	sh.code = "shader_type canvas_item;\nuniform vec2 layer_size = vec2(1280.0, 720.0);\nuniform vec4 hole = vec4(0.0, 0.0, 100.0, 100.0);\nuniform float radius = 10.0;\nuniform vec4 dim_color = vec4(0.0627, 0.0392, 0.0784, 0.7216);\nuniform vec4 ring_color = vec4(1.0, 0.8275, 0.4196, 1.0);\nuniform float ring_width = 2.0;\nuniform float glow = 18.0;\nfloat rrect(vec2 p, vec2 s, float r) {\n\tvec2 q = abs(p) - s + vec2(r);\n\treturn length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;\n}\nvoid fragment() {\n\tvec2 p = UV * layer_size;\n\tvec2 c = hole.xy + hole.zw * 0.5;\n\tfloat d = rrect(p - c, hole.zw * 0.5, radius);\n\t	float inside = 1.0 - smoothstep(-1.0, 0.0, d);\n\tfloat outside = 1.0 - inside;\n\tfloat ring = clamp(ring_width * 0.5 + 0.5 - abs(d), 0.0, 1.0);\n\tfloat halo = exp(-abs(d) / glow * 3.0) * 0.45;\n\tvec3 col = dim_color.rgb * outside;\n\tcol = mix(col, ring_color.rgb, ring);\n\tcol = mix(col, ring_color.rgb, halo);\n\tfloat a = dim_color.a * outside + ring + halo;\n\tif (a > 1.0) a = 1.0;\n\tCOLOR = vec4(col, a);\n}\n"
+	sh.code = """
+shader_type canvas_item;
+uniform vec2 layer_size = vec2(1280.0, 720.0);
+uniform vec4 hole = vec4(0.0, 0.0, 100.0, 100.0);
+uniform float radius = 10.0;
+uniform vec4 dim_color = vec4(0.0627, 0.0392, 0.0784, 0.7216);
+uniform vec4 ring_color = vec4(1.0, 0.8275, 0.4196, 1.0);
+uniform float ring_width = 2.0;
+uniform float glow = 18.0;
+float rrect(vec2 p, vec2 s, float r) {
+	vec2 q = abs(p) - s + vec2(r);
+	return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+void fragment() {
+	vec2 p = UV * layer_size;
+	vec2 c = hole.xy + hole.zw * 0.5;
+	float d = rrect(p - c, hole.zw * 0.5, radius);
+		float inside = 1.0 - smoothstep(-1.0, 0.0, d);
+	float outside = 1.0 - inside;
+	float ring = clamp(ring_width * 0.5 + 0.5 - abs(d), 0.0, 1.0);
+	float halo = exp(-abs(d) / glow * 3.0) * 0.45;
+	vec3 col = dim_color.rgb * outside;
+	col = mix(col, ring_color.rgb, ring);
+	col = mix(col, ring_color.rgb, halo);
+	float a = dim_color.a * outside + ring + halo;
+	if (a > 1.0) a = 1.0;
+	COLOR = vec4(col, a);
+}
+	"""
 	tour_material = ShaderMaterial.new()
 	tour_material.shader = sh
 	tour_layer.material = tour_material
@@ -568,7 +652,11 @@ func _draw_tour() -> void:
 
 func _tour_steps() -> Array:
 	return [
-		["hero", "Your investigator", ("Tap the ground to walk there, or drag for a joystick." if touch_ui else "Walk with WASD or the arrow keys, or hold the mouse. Press E at a gold diamond.")],
+		[
+			"hero", "Your investigator",
+			("Tap the ground to walk there, or drag for a joystick." if touch_ui
+			 else "Walk with WASD or the arrow keys, or hold the mouse. Press E at a gold diamond."),
+		],
 		["goal", "Your chapter", "Tap this plaque to see the objective and the leads still open."],
 		["map", "Map", "See the kingdom and travel to places you have unlocked."],
 		["board", "Evidence", "Connect related clues. Three connections are needed to prove the case."],

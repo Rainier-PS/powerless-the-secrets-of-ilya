@@ -69,7 +69,7 @@ Node.js is required. `npm ci` works for clean installs (used in CI).
 └─ dist/                      Build output (git-ignored)
 ```
 
-Source size is about 700 lines in total. Most of the content is in compact lines.
+Source size is about 4,200 lines across nine files. Most of the content is data (clues, dialogue, SVG paths).
 
 ## 4. Runtime architecture
 

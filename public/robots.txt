@@ -1,2 +1,4 @@
 User-agent: *
 Allow: /
+
+Sitemap: https://rainier-ps.github.io/powerless-the-secrets-of-ilya/sitemap.xml

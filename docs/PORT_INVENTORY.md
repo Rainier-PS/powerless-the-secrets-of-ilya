@@ -1,6 +1,6 @@
 # Godot Port Inventory
 
-Status: 1 January 2027. Route: native port, Godot 4.8, isolated in the `godot/` folder. The web game is unchanged and still passes its tests and build.
+Status: 2 January 2027. Route: native port, Godot 4.8, isolated in the `godot/` folder. The web game is unchanged and still passes its tests and build.
 
 ## 1. Done
 

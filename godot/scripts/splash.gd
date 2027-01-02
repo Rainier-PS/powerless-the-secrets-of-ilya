@@ -131,7 +131,12 @@ func draw_static_sky(ci: Control) -> void:
 		pts.append(Vector2(480, 270))
 		ci.draw_colored_polygon(pts, conf[2])
 	_poly(ci, [96, 296, 150, 234, 196, 222, 286, 222, 336, 236, 390, 296], Color("#171022"))
-	var towers := [[178.0, 168.0, 20.0, 205.0], [302.0, 168.0, 20.0, 205.0], [198.0, 150.0, 24.0, 205.0], [282.0, 150.0, 24.0, 205.0], [240.0, 140.0, 56.0, 205.0], [216.0, 124.0, 16.0, 170.0], [264.0, 124.0, 16.0, 170.0], [240.0, 112.0, 22.0, 150.0]]
+	var towers := [
+		[178.0, 168.0, 20.0, 205.0], [302.0, 168.0, 20.0, 205.0],
+		[198.0, 150.0, 24.0, 205.0], [282.0, 150.0, 24.0, 205.0],
+		[240.0, 140.0, 56.0, 205.0], [216.0, 124.0, 16.0, 170.0],
+		[264.0, 124.0, 16.0, 170.0], [240.0, 112.0, 22.0, 150.0],
+	]
 	for tw in towers:
 		_tower(ci, tw[0], tw[1] + 26.0, tw[2], tw[3] + 26.0)
 	ci.draw_rect(Rect2(160, 218, 160, 16), Color("#140e20"))
@@ -219,7 +224,27 @@ func draw_emblem(ci: Control) -> void:
 
 func _build_portraits() -> void:
 	var sh := Shader.new()
-	sh.code = "shader_type canvas_item;\nuniform vec2 box_size = vec2(200.0, 233.0);\nuniform float border_px = 3.0;\nuniform float top_r = 100.0;\nuniform float bottom_r = 8.0;\nvoid fragment() {\n\tvec2 p = UV * box_size;\n\tvec2 half_s = box_size * 0.5;\n\tfloat r = p.y < half_s.y ? min(top_r, half_s.x) : bottom_r;\n\tvec2 q = abs(p - half_s);\n\tvec2 d = q - (half_s - vec2(r));\n\tfloat dist = length(max(d, vec2(0.0))) + min(max(d.x, d.y), 0.0) - r;\n\tfloat aa = clamp(0.5 - dist, 0.0, 1.0);\n\tif (aa <= 0.0) { discard; }\n\tvec3 col = texture(TEXTURE, UV).rgb;\n\tfloat b = clamp(-(dist + border_px) + 0.5, 0.0, 1.0);\n\tcol = mix(vec3(0.773, 0.608, 0.333), col, b);\n\tCOLOR = vec4(col, aa);\n}\n"
+	sh.code = """
+shader_type canvas_item;
+uniform vec2 box_size = vec2(200.0, 233.0);
+uniform float border_px = 3.0;
+uniform float top_r = 100.0;
+uniform float bottom_r = 8.0;
+void fragment() {
+	vec2 p = UV * box_size;
+	vec2 half_s = box_size * 0.5;
+	float r = p.y < half_s.y ? min(top_r, half_s.x) : bottom_r;
+	vec2 q = abs(p - half_s);
+	vec2 d = q - (half_s - vec2(r));
+	float dist = length(max(d, vec2(0.0))) + min(max(d.x, d.y), 0.0) - r;
+	float aa = clamp(0.5 - dist, 0.0, 1.0);
+	if (aa <= 0.0) { discard; }
+	vec3 col = texture(TEXTURE, UV).rgb;
+	float b = clamp(-(dist + border_px) + 0.5, 0.0, 1.0);
+	col = mix(vec3(0.773, 0.608, 0.333), col, b);
+	COLOR = vec4(col, aa);
+}
+	"""
 	for hid in ["paedyn", "kai"]:
 		var img := TextureRect.new()
 		img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -266,7 +291,19 @@ func _build_mid() -> void:
 	_title.add_theme_constant_override("shadow_offset_x", 0)
 	_title.add_theme_constant_override("shadow_offset_y", 3)
 	var tsh := Shader.new()
-	tsh.code = "shader_type canvas_item;\nuniform float h = 100.0;\nvarying float ly;\nvoid vertex() { ly = VERTEX.y; }\nvoid fragment() {\n\tvec4 tc = texture(TEXTURE, UV);\n\tfloat u = clamp(ly / h, 0.0, 1.0);\n\tvec3 c = mix(vec3(1.0, 0.965, 0.847), vec3(0.902, 0.741, 0.416), smoothstep(0.2, 0.55, u));\n\tc = mix(c, vec3(0.561, 0.384, 0.157), smoothstep(0.55, 0.85, u));\n\tCOLOR = vec4(c, tc.a * COLOR.a);\n}\n"
+	tsh.code = """
+shader_type canvas_item;
+uniform float h = 100.0;
+varying float ly;
+void vertex() { ly = VERTEX.y; }
+void fragment() {
+	vec4 tc = texture(TEXTURE, UV);
+	float u = clamp(ly / h, 0.0, 1.0);
+	vec3 c = mix(vec3(1.0, 0.965, 0.847), vec3(0.902, 0.741, 0.416), smoothstep(0.2, 0.55, u));
+	c = mix(c, vec3(0.561, 0.384, 0.157), smoothstep(0.55, 0.85, u));
+	COLOR = vec4(c, tc.a * COLOR.a);
+}
+	"""
 	_title_mat = ShaderMaterial.new()
 	_title_mat.shader = tsh
 	_title.material = _title_mat
