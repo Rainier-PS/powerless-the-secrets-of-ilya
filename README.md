@@ -4,6 +4,10 @@ A browser narrative mystery game, plus a standalone Godot 4 version. The player 
 
 Unofficial fan project based on the supplied brief. All art is drawn in code and all audio is synthesised. The web build uses no image or audio files.
 
+## Live demo
+
+- Web: https://rainier-ps.github.io/powerless-the-secrets-of-ilya/
+
 ## Quick start
 
 Web (TypeScript + Vite):
