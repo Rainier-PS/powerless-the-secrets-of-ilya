@@ -8,6 +8,13 @@
       content="An adult narrative fantasy mystery in pixel art. Investigate the vanished royal records of Ilya as Paedyn or Kai, connect the evidence and reach one of three endings."
     />
     <meta name="theme-color" content="#241a26" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Powerless" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Powerless: The Secrets of Ilya" />
     <meta
@@ -1322,6 +1329,13 @@
       <div id="ov" role="dialog" aria-modal="true" hidden></div>
     </main>
     <script async src="./voice.js"></script>
+    <script>
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker.register("./sw.js").catch(() => {});
+        });
+      }
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

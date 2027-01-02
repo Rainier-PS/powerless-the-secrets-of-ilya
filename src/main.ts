@@ -144,6 +144,14 @@ const freeze = (on: boolean) => {
 document.addEventListener("visibilitychange", () => {
   hold(document.hidden || paused);
   voicePause(document.hidden);
+  if (document.hidden) {
+    if (raf) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    }
+  } else if (!paused && raf === 0) {
+    raf = requestAnimationFrame(frame);
+  }
 });
 const close = () => {
   $("tour").hidden = true;

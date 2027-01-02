@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="75%">
+      <stop offset="0%" stop-color="#3a2a46"/>
+      <stop offset="100%" stop-color="#120c16"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f3d98a"/>
+      <stop offset="100%" stop-color="#8f6228"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="18" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <g filter="url(#glow)">
+    <path d="M512 160 L864 512 L512 864 L160 512 Z" fill="url(#gold)" stroke="#c59b55" stroke-width="8"/>
+    <path d="M512 260 L764 512 L512 764 L260 512 Z" fill="none" stroke="#f3e4c2" stroke-width="4" opacity="0.6"/>
+  </g>
+  <circle cx="512" cy="512" r="36" fill="#241a26" stroke="#c59b55" stroke-width="6"/>
+  <path d="M512 476 L548 512 L512 548 L476 512 Z" fill="#c59b55"/>
+</svg>
