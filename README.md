@@ -2,7 +2,9 @@
 
 A browser narrative mystery game, plus a standalone Godot 4 version. The player picks one of two heroes (Paedyn or Kai), explores the kingdom of Ilya, questions characters, collects clues, connects evidence on an investigation board, solves small puzzles, and reaches one of three endings.
 
-Unofficial fan project based on the supplied brief. All art is drawn in code and all audio is synthesised. The web build uses no image or audio files.
+All art is drawn in code and all audio is synthesised. The web build uses no image or audio files.
+
+![Powerless: The Secrets of Ilya Poster](./Powerless_Secrets_of_Ilya.png)
 
 ## Live demo
 
